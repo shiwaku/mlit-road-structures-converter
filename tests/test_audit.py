@@ -8,7 +8,7 @@ from contextlib import closing
 from pathlib import Path
 
 from rsdb import Problem
-from rsdb.audit import audit
+from rsdb.audit import audit, match_observations
 from rsdb.pipeline import build
 from rsdb.storage import connect, ingest
 
@@ -63,3 +63,20 @@ class AuditChecks(unittest.TestCase):
             (output / "coverage.csv").write_bytes(b"truncated")
             with self.assertRaises(Problem):
                 audit(output.parent)
+
+    def test_row_link_and_unique_latest(self):
+        key = ("rsdb_bridge", 15, "row-1")
+        first = (*key, 1, 2018, 2, "0")
+        second = (*key, 2, 2023, 1, None)
+        match_observations(iter([first, second]), key, 2, (2023, 1, None))
+        tie = (*key, 3, 2023, 4, "1")
+        match_observations(iter([first, second, tie]), key, 3, (None, None, None))
+        match_observations(iter([]), key, 0, (None, None, None))
+        with self.assertRaises(Problem):
+            match_observations(iter([first, second]), key, 2, (2018, 2, "0"))
+        with self.assertRaises(Problem):
+            match_observations(iter([second, first]), key, 2, (2023, 1, None))
+        with self.assertRaises(Problem):
+            match_observations(iter([first]), ("rsdb_bridge", 16, "row-1"), 1, first[4:])
+        with self.assertRaises(Problem):
+            match_observations(iter([]), key, 1, (None, None, None))

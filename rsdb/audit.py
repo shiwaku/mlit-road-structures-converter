@@ -35,6 +35,8 @@ COLUMNS = [
     "manager_code",
     "length_m",
     "width_m",
+    "record_key",
+    "action_code",
 ]
 
 
@@ -62,6 +64,32 @@ def safe_cell(value):
     return "'" + s if s.lstrip().startswith(("=", "+", "-", "@", "＝", "＋", "－", "＠")) else s
 
 
+def details(table):
+    columns = ["dataset", "uid", "record_key", "seq", "inspection_year", "rating", "action_code"]
+    for batch in table.iter_batches(columns=columns, batch_size=8192, use_threads=False):
+        yield from zip(*(batch[k].to_pylist() for k in columns), strict=True)
+
+
+def match_observations(rows, key, n, representative):
+    """出力順を利用し、施設1件分ずつ2表のキー、明細連番、代表値を照合する。"""
+    if n < 0:
+        raise Problem("点検明細件数が負です。")
+    chosen = None
+    latest_year = 0
+    for seq in range(1, n + 1):
+        obs = next(rows, None)
+        if obs is None or obs[:3] != key or obs[3] != seq:
+            raise Problem("施設と点検明細の対応または連番が不正です。")
+        year = obs[4] or 0
+        if n == 1 or year > latest_year:
+            latest_year = year
+            chosen = obs[4:]
+        elif year == latest_year:
+            chosen = None
+    if (chosen or (None, None, None)) != representative:
+        raise Problem("点検明細と施設の代表点検値が一致しません。")
+
+
 def inspect_result(base):
     import pyarrow.parquet as pq
 
@@ -73,6 +101,7 @@ def inspect_result(base):
     years = defaultdict(Counter)
     managers = defaultdict(Counter)
     pa_names = set()
+    rows = details(pq.ParquetFile(base / "inspections.parquet"))
     for batch in pa.iter_batches(batch_size=8192, columns=COLUMNS, use_threads=False):
         for (
             ds,
@@ -97,9 +126,12 @@ def inspect_result(base):
             manager_code,
             length,
             width,
+            record_key,
+            action_code,
         ) in zip(*(col.to_pylist() for col in batch.columns), strict=True):
             if ds not in ALL or not 0 <= uid < 2**52 or rating not in (1, 2, 3, 4, None):
                 raise Problem("施設種別、地図ID、判定区分に想定外の値があります。")
+            match_observations(rows, (ds, uid, record_key), n, (yr, rating, action_code))
             pref = pref or "未確認"
             cat = RATINGS[rating - 1] if rating else "unknown"
             if (x is None) != (y is None):
@@ -130,6 +162,8 @@ def inspect_result(base):
             a["coordinate_conflicts"] += conflict
             a["missing_coordinate"] += loc == "missing"
             a["invalid_coordinate"] += loc == "outside_or_invalid"
+    if next(rows, None) is not None:
+        raise Problem("施設に対応しない点検明細があります。")
     return totals, regional, years, managers, pa_names
 
 
@@ -156,8 +190,6 @@ def check_coverage(folder, regional):
 
 
 def audit(parent):
-    import pyarrow.parquet as pq
-
     folder = last(parent)
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf8"))
     for name in ("facilities.parquet", "inspections.parquet", "coverage.csv", "facilities.pmtiles"):
@@ -167,14 +199,11 @@ def audit(parent):
     old = {x["id"]: x["data_count"] for x in ref["catalog"]["datasets"]}
     totals, regional, years, managers, kinds = inspect_result(folder)
     check_coverage(folder, regional)
-    inspection_rows = Counter()
-    for b in pq.ParquetFile(folder / "inspections.parquet").iter_batches(
-        columns=["dataset"], batch_size=16384, use_threads=False
-    ):
-        inspection_rows.update(b.column(0).to_pylist())
     sources = {s["ds"]: s for s in manifest["sources"]}
-    if set(sources) != kinds or not set(inspection_rows) <= kinds:
+    if set(sources) != kinds or len(sources) != len(manifest["sources"]):
         raise Problem("テーブル間で対象種別が一致しません。")
+    if sum(c["inspections"] for c in totals.values()) != manifest["totals"]["inspections"]:
+        raise Problem("点検明細の合計がマニフェストと一致しません。")
     full = manifest["extent"] == "all_seven_source_counts_matched"
     if full and set(ALL) != kinds:
         raise Problem("全国版の対象種別が不足しています。")
@@ -186,12 +215,8 @@ def audit(parent):
             continue
         s = sources[ds]
         n = totals[ds]
-        if (
-            s["n"] != n["records"]
-            or s["located"] != n["located"]
-            or n["inspections"] != inspection_rows[ds]
-        ):
-            raise Problem(f"{ds} の施設・位置・点検明細のいずれかが一致しません。")
+        if s["n"] != n["records"] or s["located"] != n["located"]:
+            raise Problem(f"{ds} の施設または位置の件数が一致しません。")
         if n["missing_coordinate"] + n["invalid_coordinate"] != n["records"] - n["located"]:
             raise Problem("位置欠損の理由と件数が一致しません。")
         if full and (s["source_count"] != n["records"] or s["source"] not in {"arcgis", "graphql"}):
