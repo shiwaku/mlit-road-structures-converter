@@ -29,7 +29,12 @@ class AuditChecks(unittest.TestCase):
                 data.append(
                     {
                         "shisetsu_id": "sample-" + str(index),
-                        "syogen": {"ichi": {"ido": 34.8, "keido": 133.0}},
+                        "kanrisya_code": "0001" if index != 3 else None,
+                        "syogen": {
+                            "ichi": {"ido": 34.8, "keido": 133.0},
+                            "kyouchou": 8.0 if index == 2 else 0,
+                            "kanrisya": {"meisyou": "=TEST" if index != 3 else None},
+                        },
                         "tenken": {"nendo": year, "kiroku": {"hantei_kubun": grade}},
                     }
                 )
@@ -43,6 +48,14 @@ class AuditChecks(unittest.TestCase):
             self.assertEqual(summary[0]["取得行数"], "4")
             self.assertEqual(summary[0]["判定Ⅲ・Ⅳの割合（%）"], "50.0")
             self.assertEqual(summary[0]["目録との差"], "")
+            self.assertEqual(summary[0]["DPF ID欠損"], "4")
+            self.assertEqual(summary[0]["正の橋長延長あり"], "1")
+            self.assertEqual(summary[0]["管理者区分・コード・名称の組数"], "2")
+            by_manager = {r["管理者コード"]: r for r in csvrows(report / "by-manager.csv")}
+            self.assertEqual(by_manager["0001"]["管理者名"], "'=TEST")
+            self.assertEqual(by_manager["0001"]["施設レコード数"], "3")
+            self.assertEqual(by_manager["0001"]["判定Ⅲ・Ⅳの割合（%）"], "50.0")
+            self.assertEqual(by_manager[""]["判定保留"], "1")
             by_year = {r["代表点検年度"]: r for r in csvrows(report / "by-year.csv")}
             self.assertEqual(by_year["2024"]["施設レコード数"], "3")
             self.assertEqual(by_year["2024"]["判定保留"], "1")

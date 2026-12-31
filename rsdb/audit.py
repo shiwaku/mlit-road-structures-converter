@@ -29,6 +29,12 @@ COLUMNS = [
     "municipality_jis",
     "municipality_code_status",
     "coordinate_disagreement",
+    "dpf_id",
+    "name",
+    "manager_class",
+    "manager_code",
+    "length_m",
+    "width_m",
 ]
 
 
@@ -50,6 +56,12 @@ def rates(c):
     ]
 
 
+def safe_cell(value):
+    """CSVを表計算ソフトで開いた場合の数式解釈を抑える。原値はParquetに残す。"""
+    s = value or ""
+    return "'" + s if s.lstrip().startswith(("=", "+", "-", "@", "＝", "＋", "－", "＠")) else s
+
+
 def inspect_result(base):
     import pyarrow.parquet as pq
 
@@ -59,6 +71,7 @@ def inspect_result(base):
     totals = defaultdict(Counter)
     regional = defaultdict(Counter)
     years = defaultdict(Counter)
+    managers = defaultdict(Counter)
     pa_names = set()
     for batch in pa.iter_batches(batch_size=8192, columns=COLUMNS, use_threads=False):
         for (
@@ -78,6 +91,12 @@ def inspect_result(base):
             jis,
             stat,
             conflict,
+            dpf_id,
+            name,
+            manager_class,
+            manager_code,
+            length,
+            width,
         ) in zip(*(col.to_pylist() for col in batch.columns), strict=True):
             if ds not in ALL or not 0 <= uid < 2**52 or rating not in (1, 2, 3, 4, None):
                 raise Problem("施設種別、地図ID、判定区分に想定外の値があります。")
@@ -88,13 +107,18 @@ def inspect_result(base):
             a = totals[ds]
             b = regional[ds, pref]
             c = years[ds, yr or 0]
+            d = managers[ds, manager_class or "", manager_code or "", manager or ""]
             pa_names.add(ds)
-            for counter in (a, b, c):
+            for counter in (a, b, c, d):
                 counter["records"] += 1
                 counter["located"] += x is not None
                 counter[cat] += 1
             a["inspections"] += n
             a["missing_id"] += not fid
+            a["missing_dpf_id"] += not dpf_id
+            a["missing_name"] += not name
+            a["with_length"] += length is not None
+            a["with_width"] += width is not None
             a["missing_manager"] += not manager
             a["missing_route"] += not route
             a["missing_year"] += yr is None
@@ -106,7 +130,7 @@ def inspect_result(base):
             a["coordinate_conflicts"] += conflict
             a["missing_coordinate"] += loc == "missing"
             a["invalid_coordinate"] += loc == "outside_or_invalid"
-    return totals, regional, years, pa_names
+    return totals, regional, years, managers, pa_names
 
 
 def check_coverage(folder, regional):
@@ -141,7 +165,7 @@ def audit(parent):
             raise Problem("入力ファイルに変更があります。")
     ref = json.loads((ROOT / "config/catalog-20260926.json").read_text(encoding="utf8"))
     old = {x["id"]: x["data_count"] for x in ref["catalog"]["datasets"]}
-    totals, regional, years, kinds = inspect_result(folder)
+    totals, regional, years, managers, kinds = inspect_result(folder)
     check_coverage(folder, regional)
     inspection_rows = Counter()
     for b in pq.ParquetFile(folder / "inspections.parquet").iter_batches(
@@ -156,6 +180,7 @@ def audit(parent):
         raise Problem("全国版の対象種別が不足しています。")
     summary = []
     annual = []
+    management = []
     for ds in ALL:
         if ds not in kinds:
             continue
@@ -174,6 +199,9 @@ def audit(parent):
         ready = sum(
             regional.get((ds, f"{code:02d}"), {}).get("records", 0) > 0 for code in range(1, 48)
         )
+        groups = [(key, c) for key, c in managers.items() if key[0] == ds]
+        if any(sum(c[k] for _, c in groups) != n[k] for k in ("records", "located", *RATINGS)):
+            raise Problem("管理者別の件数が一致しません。")
         label = KINDS[ds[5:]]
         summary.append(
             [
@@ -199,8 +227,26 @@ def audit(parent):
                 n["zero_padded"],
                 n["missing_code"],
                 n["unverified_code"],
+                n["missing_dpf_id"],
+                n["missing_name"],
+                n["with_length"],
+                n["with_width"],
+                len(groups),
             ]
         )
+        for (_, kind, code, name), c in sorted(groups):
+            management.append(
+                [
+                    ds,
+                    label,
+                    safe_cell(kind),
+                    safe_cell(code),
+                    safe_cell(name),
+                    c["records"],
+                    c["located"],
+                    *rates(c),
+                ]
+            )
         for kind, year in sorted(years):
             if kind == ds:
                 c = years[kind, year]
@@ -233,6 +279,11 @@ def audit(parent):
             "うち先頭ゼロ補正",
             "市区町村コード欠損",
             "市区町村コード要確認",
+            "DPF ID欠損",
+            "施設名欠損",
+            "正の橋長延長あり",
+            "正の幅員あり",
+            "管理者区分・コード・名称の組数",
         ],
         summary,
     )
@@ -240,6 +291,20 @@ def audit(parent):
         destination / "by-year.csv",
         ["データセットID", "施設種別", "代表点検年度", "施設レコード数", "位置あり", *grade_cols],
         annual,
+    )
+    csv_table(
+        destination / "by-manager.csv",
+        [
+            "データセットID",
+            "施設種別",
+            "管理者区分",
+            "管理者コード",
+            "管理者名",
+            "施設レコード数",
+            "位置あり",
+            *grade_cols,
+        ],
+        management,
     )
     save_json(
         destination / "checks.json",
