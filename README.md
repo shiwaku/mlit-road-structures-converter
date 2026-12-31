@@ -149,6 +149,14 @@ GROUP BY 1, 2 ORDER BY 1, 2;
 uv run --locked python -m unittest discover -s tests -v
 ```
 
+## ライセンス
+
+本リポジトリのソースコードは [MIT License](LICENSE) で公開しています。
+
+Copyright (c) 2026 Yohei Shiwaku
+
+全国道路施設点検データベースの原データと、本ツールで生成したGeoParquet・Parquet・PMTilesなどのデータには、このMIT Licenseは適用されません。利用・再配布の際は、[提供元の利用規約](https://road-structures-db.mlit.go.jp/manual/etsuran_kiyaku.pdf#page=7)と[配布前の確認事項](docs/distribution.md)をご確認ください。
+
 ## 出典・注意
 
 出典　全国道路施設点検データベース（一般財団法人日本みち研究所、国土交通省）を加工。
