@@ -1,0 +1,46 @@
+{
+  "note": "保存目録による参考値。現行件数・取得成功件数とは別集計。",
+  "as_of": "2026-09-26T08:19:06+09:00",
+  "source": "https://data-platform.mlit.go.jp/api/v1/",
+  "catalog": {
+    "id": "rsdb",
+    "title": "全国道路施設点検データベース",
+    "datasets": [
+      {
+        "id": "rsdb_bridge",
+        "title": "橋梁",
+        "data_count": 740449
+      },
+      {
+        "id": "rsdb_tunnel",
+        "title": "トンネル",
+        "data_count": 11864
+      },
+      {
+        "id": "rsdb_shed",
+        "title": "シェッド",
+        "data_count": 3669
+      },
+      {
+        "id": "rsdb_culvert",
+        "title": "大型カルバート",
+        "data_count": 10073
+      },
+      {
+        "id": "rsdb_pedestrian_deck",
+        "title": "横断歩道橋",
+        "data_count": 12243
+      },
+      {
+        "id": "rsdb_overhead_signage",
+        "title": "門型標識",
+        "data_count": 18769
+      },
+      {
+        "id": "rsdb_earthwork",
+        "title": "特定道路土工構造物",
+        "data_count": 24430
+      }
+    ]
+  }
+}

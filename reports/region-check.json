@@ -1,0 +1,52 @@
+{
+  "yashio": {
+    "extent": "local_input",
+    "generated": "2026-12-31T00:29:31+00:00",
+    "records": 182,
+    "located": 182,
+    "rating_unknown": 2,
+    "bytes": {
+      "facilities.parquet": 27779,
+      "inspections.parquet": 7668,
+      "coverage.csv": 201,
+      "facilities.pmtiles": 34499
+    },
+    "zoom_counts": {
+      "4": 182,
+      "5": 182,
+      "6": 182,
+      "7": 182,
+      "8": 182,
+      "9": 182,
+      "10": 182,
+      "11": 182,
+      "12": 182
+    },
+    "input_hash": "a53ad42ea0983d69b4e1fef3c8155675f443188b8b258214fabe6e3c34d33eac"
+  },
+  "tokyo23": {
+    "extent": "local_input",
+    "generated": "2026-12-31T00:35:31+00:00",
+    "records": 1226,
+    "located": 1226,
+    "rating_unknown": 1226,
+    "bytes": {
+      "facilities.parquet": 77488,
+      "inspections.parquet": 2609,
+      "coverage.csv": 212,
+      "facilities.pmtiles": 127650
+    },
+    "zoom_counts": {
+      "4": 1226,
+      "5": 1226,
+      "6": 1226,
+      "7": 1226,
+      "8": 1226,
+      "9": 1226,
+      "10": 1226,
+      "11": 1226,
+      "12": 1226
+    },
+    "input_hash": "cd002c5afeff98bf5f1536ec315f6fd5b51200e8835177836a14c74810e8064d"
+  }
+}

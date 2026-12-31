@@ -1,0 +1,19 @@
+[project]
+name = "mlit-road-structures-converter"
+version = "0.1.0"
+description = "全国道路施設点検データベースの無償基礎項目7種をGeoParquet・PMTilesに変換"
+requires-python = ">=3.12"
+dependencies = [
+  "pyarrow>=18.1",
+  "pmtiles>=3.4,<4",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4","E7","E9","F","I","B","UP"]

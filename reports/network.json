@@ -1,0 +1,18 @@
+{
+  "graphql": {
+    "at": "2026-12-31T00:30:00+00:00",
+    "dataset": "rsdb_tunnel",
+    "attempts": 1,
+    "count": null,
+    "samples": 0,
+    "status": "ネットワークへの接続がOSに拒否されました。認証前の失敗です。"
+  },
+  "arcgis": {
+    "at": "2026-12-31T00:29:43+00:00",
+    "dataset": "rsdb_tunnel",
+    "attempts": 1,
+    "count": null,
+    "samples": 0,
+    "status": "ネットワークへの接続がOSに拒否されました。認証前の失敗です。"
+  }
+}
