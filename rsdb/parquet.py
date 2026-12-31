@@ -9,11 +9,12 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from . import CREDIT, NOTICE, Problem, encode
+from .regions import enrich, verify_keys
 
 pa.set_cpu_count(1)
 pa.set_io_thread_count(1)
 
-TEXT = "record_key dataset category dpf_id facility_id facility_type_code name kana route manager manager_code manager_class office pref_code pref_name municipality_code municipality built_year_raw updated_raw position_source action_code"
+TEXT = "record_key dataset category dpf_id facility_id facility_type_code name kana route manager manager_code manager_class office pref_code pref_name municipality_code municipality municipality_code_raw municipality_raw municipality_jis municipality_code6 municipality_code_status built_year_raw updated_raw position_source action_code"
 FACILITIES = pa.schema(
     [("uid", pa.int64())]
     + [(key, pa.string()) for key in TEXT.split()]
@@ -92,6 +93,7 @@ def export(db, folder, sources):
                 irows = []
                 for (raw,) in chunk:
                     item = json.loads(raw)
+                    enrich(item)
                     reports = item.pop("observations")
                     present = item["lon"] is not None
                     if not present:
@@ -116,6 +118,16 @@ def export(db, folder, sources):
                     stats["no_location"] += int(not present)
                     stats["missing_facility_id"] += int(item["facility_id"] is None)
                     stats["coordinate_disagreement"] += int(item["coordinate_disagreement"])
+                    stats["municipality_verified"] += int(item["municipality_jis"] is not None)
+                    stats["municipality_zero_padded"] += int(
+                        item["municipality_code_status"] == "padded"
+                    )
+                    stats["municipality_missing"] += int(
+                        item["municipality_code_status"] == "missing"
+                    )
+                    stats["municipality_unverified"] += int(
+                        item["municipality_code_status"] not in {"valid", "missing", "padded"}
+                    )
                     stats["inspections"] += len(reports)
                     stats["rating_" + str(item["rating"] or "unknown")] += 1
                 facilities.write_table(pa.Table.from_pylist(frows, schema=f_schema))
@@ -135,6 +147,10 @@ def export(db, folder, sources):
         "rating_3",
         "rating_4",
         "rating_unknown",
+        "municipality_verified",
+        "municipality_zero_padded",
+        "municipality_missing",
+        "municipality_unverified",
     ]
     with (folder / "coverage.csv").open("w", encoding="utf-8-sig", newline="") as out:
         writer = csv.writer(out, lineterminator="\n")
@@ -155,6 +171,7 @@ def verify_parquet(folder, totals):
         or geo["columns"]["geometry"]["bbox"] != totals["bbox"]
     ):
         raise Problem("Parquetの件数または範囲が一致しません。")
+    verify_keys(f, totals)
     count = 0
     obs = 0
     low = [180, 90, -180, -90]

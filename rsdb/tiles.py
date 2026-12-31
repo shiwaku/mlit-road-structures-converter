@@ -10,6 +10,7 @@ from pmtiles.tile import Compression, TileType, zxy_to_tileid
 from pmtiles.writer import Writer
 
 from . import ALL, CREDIT, NOTICE, Problem
+from .regions import enrich
 
 EXTENT = 4096
 DETAIL = 9
@@ -24,6 +25,7 @@ PROPS = [
     "manager",
     "pref_code",
     "municipality",
+    "municipality_jis",
     "built_year",
     "inspection_year",
     "rating",
@@ -94,6 +96,7 @@ def prepare(db, dslist, maxz):
                 rows = []
                 for uid, x, y, payload in batch:
                     obj = json.loads(payload)
+                    enrich(obj)
                     px, py = project(x, y, maxz)
                     h = zxy_to_tileid(maxz, px // EXTENT, py // EXTENT) - base(maxz)
                     props = json.dumps(

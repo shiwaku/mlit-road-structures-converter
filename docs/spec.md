@@ -50,7 +50,7 @@ GeoParquet 1.1 の WKB Point。CRS省略時の [OGC:CRS84](https://geoparquet.or
 |`dpf_id`, `facility_id`, `facility_type_code`|DPFの識別子とRSDBの施設ID・施設区分を分離。施設IDを緯度経度として分解しない|
 |`name`, `kana`, `route`|施設名称、フリガナ、路線名。施設名等でのあいまいな統合はしない|
 |`manager`, `manager_code`, `manager_class`, `office`|管理者名、コード、区分、管理事務所。数値コードを根拠なく名称に置き換えない|
-|`pref_code`, `pref_name`, `municipality_code`, `municipality`|都道府県コードを2桁にする。市区町村コードは元の桁を保持し、5桁と検査数字付き6桁の変換を行わない|
+|`pref_code`, `pref_name`, `municipality_code`, `municipality`|都道府県コードを2桁にする。市区町村コードは受信値の桁を保持。文字列で渡された単一要素の配列を展開し、空配列・複数候補は空欄。別に原値と検査結果を保存|
 |`built_year`, `built_year_raw`|架設年度または建設年度を整数化。変換不能な値は原値列で確認|
 |`length_m`, `width_m`|橋長または延長、幅員。正の数値のみ。異なる施設の長さを単純合算しない。特に土工構造物の測定定義と単位は要確認|
 |`lon`, `lat`, `geometry`|経緯度のPoint、RSDB施設位置、DPF緯度経度の順で確認。日本周辺の簡易範囲外、未記録、(0,0)を除外。元行はnull形状で残す|
@@ -60,10 +60,19 @@ GeoParquet 1.1 の WKB Point。CRS省略時の [OGC:CRS84](https://geoparquet.or
 
 `inspections.parquet` には `uid`、`dataset`、`record_key` と明細連番 `seq`、点検年度、判定、原値2列、措置コードを収録。判定区分8などの解釈を保留し、未確認と判定Ⅰを区別する。報告のない年の点検を推定しない。異なるDPF IDに同じ施設IDがある場合は別行に保ち、重複した施設IDの種類数を集計する。
 
+### 市区町村コードを安全に結合する
+
+ArcGISの数値列では県コード01〜09の先頭ゼロが消える場合がある。さらにDPF側の補助項目には空配列や候補が配列で入る。例えば宮城県の `42153` は、先頭にゼロを補った `042153` の検査数字と都道府県が一致し、統計用の5桁コードは `04215` となる。
+
+- `municipality_code_raw` と `municipality_raw` は変換キャッシュの原値。元の数値列で欠けたゼロはこの列には追加しない。
+- `municipality_code6` と `municipality_jis` は [J-LISの検査数字の定義（総務省提供）](https://www.j-lis.go.jp/spd/code-address/cms_1750514.html) と都道府県が一致した行だけに設定する。ゼロ補正は5桁の数値文字列にのみ適用し、当初から都道府県と先頭2桁が一致する5桁値には検査数字を付け足さない。名称、座標、管理者からの推定補完は行わない。
+- `municipality_code_status` は valid（検査合格）、padded（ゼロ補正後合格）、missing（欠損）、multiple（複数候補）、unchecked5（検査数字なしの5桁）、invalid / no_prefecture / prefecture_mismatch / invalid_check_digit（要確認）。検査合格でも該当時点でその自治体が存在することまでは保証しない。
+- `coverage.csv` の municipality_verified はゼロ補正済みの件数を含む。municipality_zero_padded はその内数。municipality_verified、municipality_missing、municipality_unverified の和は records に一致する。結合には名称や原値に優先して `municipality_jis` を検討する。結合先の基準年は別途確認する。
+
 ## タイル利用
 
 - z4〜8の `summary` はタイル内16×16区画の中心。属性 `n` は位置あり件数、`rated` は判定Ⅰ〜Ⅳの件数、`iii` と `iv` は該当数。種別ごとの件数は `bridge`、`tunnel` など接頭辞を外した列を使う。
-- z9以降の `facilities` は実際の位置を投影・量子化した点。MVTの整数フィーチャIDがGeoParquetの `uid` に対応する。施設名、路線、管理者、点検年度、判定区分などを収録。経路探索用の線や車道別の通行規制は含まない。
+- z9以降の `facilities` は実際の位置を投影・量子化した点。MVTの整数フィーチャIDがGeoParquetの `uid` に対応する。施設名、路線、管理者、点検年度、判定区分、検査済みの市区町村コード（municipality_jis）などを収録。経路探索用の線や車道別の通行規制は含まない。
 - MVTの点数を省略せず、全ズームでGeoParquetの位置あり件数と一致するか検算。判定Ⅲ・Ⅳだけから通行止めや危険性を断定しない。
 
 ## 公開可否
