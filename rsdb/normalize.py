@@ -210,9 +210,11 @@ def normalize(ds, row):
         "syogen_kasetsu_nendo",
         "syogen_kensetsu_nendo",
         "syogen_kansei_nendo",
+        "syogen_setti_nendo",
         "架設年度",
         "建設年度",
         "完成年度",
+        "設置年度",
     )
     obs = observations(meta, fields)
     dated = [o for o in obs if o["inspection_year"] is not None]

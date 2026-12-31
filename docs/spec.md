@@ -51,7 +51,7 @@ GeoParquet 1.1 の WKB Point。CRS省略時の [OGC:CRS84](https://geoparquet.or
 |`name`, `kana`, `route`|施設名称、フリガナ、路線名。施設名等でのあいまいな統合はしない|
 |`manager`, `manager_code`, `manager_class`, `office`|管理者名、コード、区分、管理事務所。数値コードを根拠なく名称に置き換えない|
 |`pref_code`, `pref_name`, `municipality_code`, `municipality`|都道府県コードを2桁にする。市区町村コードは受信値の桁を保持。文字列で渡された単一要素の配列を展開し、空配列・複数候補は空欄。別に原値と検査結果を保存|
-|`built_year`, `built_year_raw`|架設年度または建設年度を整数化。変換不能な値は原値列で確認|
+|`built_year`, `built_year_raw`|施設種別ごとに架設年度・建設年度・完成年度・設置年度を整数化。変換不能な値は原値列で確認|
 |`length_m`, `width_m`|橋長または延長、幅員。正の数値のみ。異なる施設の長さを単純合算しない。特に土工構造物の測定定義と単位は要確認|
 |`lon`, `lat`, `geometry`|経緯度のPoint、RSDB施設位置、DPF緯度経度の順で確認。日本周辺の簡易範囲外、未記録、(0,0)を除外。元行はnull形状で残す|
 |`position_source`, `coordinate_disagreement`|採用項目。有効な複数の位置の差がいずれかの軸で0.001度を超えたらフラグを付ける。このしきい値は異常の手掛かり|

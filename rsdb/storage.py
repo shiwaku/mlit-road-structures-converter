@@ -207,4 +207,9 @@ def summary(db, ds):
         fields=info.get("fields"),
         located=located,
         duplicate_facility_ids=duplicate_ids,
+        **(
+            {"installation_year_check": info["installation_year_check"]}
+            if "installation_year_check" in info
+            else {}
+        ),
     )
