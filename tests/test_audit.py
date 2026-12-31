@@ -7,9 +7,8 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from rsdb.audit import audit
-
 from rsdb import Problem
+from rsdb.audit import audit
 from rsdb.pipeline import build
 from rsdb.storage import connect, ingest
 
