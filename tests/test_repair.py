@@ -90,12 +90,18 @@ class SignageTests(unittest.TestCase):
                 for ds in ALL:
                     fill(db, ds, missing=True)
                 original = build(db, ALL, parent, 9)
+                single = parent.parent / DS[5:]
+                initial = build(db, (DS,), single, 10)
             with closing(connect(root / "work" / TAG / "signage-installation.sqlite")) as temp:
                 fill(temp)
             with patch("rsdb.repair.ArcGIS.info", side_effect=AssertionError("再通信を検出")):
                 repair(root)
                 corrected = last(parent)
                 self.assertNotEqual(original, corrected)
+                self.assertNotEqual(last(single), initial)
+                individual = verify(last(single))
+                self.assertIn("installation_year_check", individual["sources"][0])
+                self.assertEqual(max(map(int, individual["tiles"])), 10)
                 self.assertEqual(verify(original)["totals"]["records"], 21)
                 fixed = verify(corrected)
                 self.assertEqual(fixed["totals"]["records"], 21)

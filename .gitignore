@@ -19,3 +19,14 @@ raw/
 *.parquet
 *.ndjson
 *.geojson
+*.jsonl
+*.gpkg
+*.fgb
+*.duckdb*
+*.mbtiles
+*.csv
+*.zip
+*.pbf
+*.db
+*.db-wal
+*.db-shm

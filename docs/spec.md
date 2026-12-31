@@ -2,7 +2,7 @@
 
 ## 取得経路
 
-1. **国土交通省のArcGIS**　[公開ディレクトリ](https://services8.arcgis.com/7WU6MyYwq0ewt100/ArcGIS/rest/services/)で7サービスを確認した。2026年12月31日に確認した[トンネルのアイテム詳細](https://www.arcgis.com/home/item.html?id=c736938138d44d448114af01a4ed941c)では、所有者は国土交通省、提供範囲は全国、頻度は月1回、最終連携日は2026年12月7日。公開内容は無償基礎項目で、利用条件は独自利用規約と表示された。他の6種の版・収録属性との一致は未確認。
+1. **国土交通省のArcGIS**　[公開ディレクトリ](https://services8.arcgis.com/7WU6MyYwq0ewt100/ArcGIS/rest/services/)で7サービスを確認した。2026年12月31日に確認した[トンネルのアイテム詳細](https://www.arcgis.com/home/item.html?id=c736938138d44d448114af01a4ed941c)では、所有者は国土交通省、提供範囲は全国、頻度は月1回、最終連携日は2026年12月7日。公開内容は無償基礎項目で、利用条件は独自利用規約と表示された。全7種で点レイヤーの件数・属性・編集時刻を取得した。ArcGISの編集時刻は7種とも2026年12月8日（日本時間）。各サービスへの照会先は[検証記録](../reports/national-check.json)に残した。トンネル以外の6種の最終連携日と更新周期は未確認。
 2. **国交DPF GraphQL**　[リファレンス](https://data-platform.mlit.go.jp/api_docs/)と[公式MCPの実装](https://github.com/MLIT-DATA-PLATFORM/mlit-dpf-mcp/blob/6ff7f1004b63b4076905f08469ab6c6f1da84db3/src/client.py)を参照。POST先は `https://data-platform.mlit.go.jp/api/v1/`。環境変数からキーを取得し、HTTPヘッダー `apikey` にのみ付ける。第三者のホストへ転送しない。
 
 両方の収録範囲が同じかは未確認。ある経路で失敗したときに別の経路のデータを混ぜて欠落を埋める機能はない。
@@ -77,7 +77,7 @@ ArcGISの数値列では県コード01〜09の先頭ゼロが消える場合が�
 
 ## 公開可否
 
-[全国道路施設点検DBの閲覧・取得規約第11条と別紙1](https://road-structures-db.mlit.go.jp/manual/etsuran_kiyaku.pdf#page=7) では無料項目を二次利用するときの出典表記を規定している。[利用申請の案内](https://www.rirs.or.jp/tenken-db/)および各DPFアイテムの条件も確認する。今回の変換対象は無償基礎項目に限定した。点検DB本体の閲覧画面の自動操作や詳細DB、写真の取得は行わない。
+[全国道路施設点検DBの閲覧・取得規約第11条と別紙1](https://road-structures-db.mlit.go.jp/manual/etsuran_kiyaku.pdf#page=7) では無料項目を二次利用するときの出典表記を規定している。[利用申請の案内](https://www.rirs.or.jp/tenken-db/)および各DPFアイテムの条件も確認する。無償基礎項目を中心に、原典との照合用IDとコードをローカルの出力に保持した。[配布前の列別確認](distribution.md)を参照。点検DB本体の閲覧画面の自動操作や詳細DB、写真の取得は行わない。
 
 公開時は次を確認する。
 

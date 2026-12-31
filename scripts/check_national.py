@@ -1,10 +1,14 @@
 """標本を種別・都道府県で層化し、独立したデコーダーで全国版のPMTilesを照合する。"""
 
 import argparse
+import csv
 import gzip
+import hashlib
 import json
 import math
+import re
 from collections import Counter, defaultdict
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import mapbox_vector_tile
@@ -115,7 +119,98 @@ def check(base):
     )
 
 
+def jst(value):
+    dt = datetime.fromisoformat(value)
+    return dt.astimezone(timezone(timedelta(hours=9))).isoformat(timespec="seconds")
+
+
+def table_rows(filename):
+    with filename.open(encoding="utf-8-sig", newline="") as stream:
+        return list(csv.DictReader(stream))
+
+
+def aggregate(base, sample):
+    """国交省ArcGISの全国版の件数だけを集計。施設の行や管理者名は転記しない。"""
+    latest = json.loads((base / "latest.json").read_text(encoding="utf8"))
+    folder = base / latest["directory"]
+    audit = base / "audit" / folder.name
+    raw = (folder / "manifest.json").read_bytes()
+    m = json.loads(raw)
+    checks = json.loads((audit / "checks.json").read_text(encoding="utf8"))
+    if not (
+        hashlib.sha256(raw).hexdigest() == latest["manifest_sha256"] == checks["manifest_sha256"]
+        and m["extent"] == "all_seven_source_counts_matched"
+        and len(m["sources"]) == 7
+        and m["totals"]["located"] == sample["located"]
+    ):
+        raise ValueError("全国7種の検査結果と集計対象の版を確認してください。")
+    recap = {r["データセットID"]: r for r in table_rows(audit / "summary.csv")}
+    years = table_rows(audit / "by-year.csv")
+    sources = {}
+    prefix = "https://services8.arcgis.com/7WU6MyYwq0ewt100/ArcGIS/rest/services/"
+    for s in m["sources"]:
+        ds = s["ds"]
+        row = recap[ds]
+        if not (
+            re.fullmatch("rsdb_[a-z_]+", ds)
+            and s["source"] == "arcgis"
+            and re.fullmatch(re.escape(prefix + ds + "/FeatureServer/") + "[0-9]+", s["url"])
+            and re.fullmatch("[a-f0-9]{32}", s.get("item_id") or "")
+            and s["source_count"] == s["n"] == int(row["取得行数"])
+            and s["located"] == int(row["位置あり"])
+            and s.get("version")
+        ):
+            raise ValueError("ArcGISの原典・版・照合件数を確認してください。")
+        known = [
+            int(r["代表点検年度"])
+            for r in years
+            if r["データセットID"] == ds and r["代表点検年度"].isdigit()
+        ]
+        counts = {k: int(v) for k, v in checks["by_dataset"][ds].items()}
+        for grade in ("I", "II", "III", "IV", "unknown"):
+            counts.setdefault(grade, 0)
+        sources[ds] = dict(
+            source_url=s["url"],
+            arcgis_item=s["item_id"],
+            edited=jst(datetime.fromtimestamp(s["version"] / 1000, UTC).isoformat()),
+            started=jst(s["started"]),
+            completed=jst(s["updated"]),
+            pages=s["pages"],
+            source_count=s["source_count"],
+            previous_catalog=int(row["保存目録20260926"]),
+            duplicate_facility_id_groups=s["duplicate_facility_ids"],
+            prefectures=int(row["収録都道府県数"]),
+            manager_groups=int(row["管理者区分・コード・名称の組数"]),
+            year_range=[min(known), max(known)] if known else None,
+            **counts,
+        )
+    if len(sources) != 7 or set(sources) != set(sample["matched_by_dataset"]):
+        raise ValueError("全種別の標本がそろいません。")
+    return dict(
+        source=m["source_notice"],
+        notice=m["api_notice"],
+        extent=m["extent"],
+        generated=jst(m["generated"]),
+        checked=jst(checks["checked"]),
+        datasets=sources,
+        totals={k: int(v) for k, v in m["totals"].items() if k != "bbox"},
+        coverage_rows=len(table_rows(folder / "coverage.csv")),
+        by_year_rows=len(years),
+        by_manager_rows=len(table_rows(audit / "by-manager.csv")),
+        output_bytes={k: v["bytes"] for k, v in m["files"].items()},
+        tiles=m["tiles"],
+        independent_check=sample,
+    )
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("base", type=Path, help="latest.jsonのある出力先")
-    print(json.dumps(check(p.parse_args().base), indent=2, ensure_ascii=False))
+    p.add_argument("--report", type=Path, help="rsdb.audit 実行後の集計結果を新規JSONに出力")
+    args = p.parse_args()
+    sample = check(args.base)
+    if args.report:
+        record = aggregate(args.base, sample)
+        with args.report.open("x", encoding="utf8", newline="\n") as dest:
+            dest.write(json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+    print(json.dumps(sample, indent=2, ensure_ascii=False))

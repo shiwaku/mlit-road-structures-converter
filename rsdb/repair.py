@@ -120,6 +120,14 @@ def repair(root=ROOT):
         if not any(s.get("installation_year_check") for s in manifest["sources"]):
             new = build(db, ALL, out, max(map(int, manifest["tiles"])))
             print("検査済みの新しい出力", new)
+        separate = out.parent / DS[5:]
+        if (separate / "latest.json").is_file():
+            prior = json.loads((last(separate) / "manifest.json").read_text(encoding="utf8"))
+            if len(prior["sources"]) != 1 or prior["sources"][0]["ds"] != DS:
+                raise Problem("門型標識の個別出力の種別を確認してください。")
+            if not prior["sources"][0].get("installation_year_check"):
+                one = build(db, (DS,), separate, max(map(int, prior["tiles"])))
+                print("門型標識の個別出力", one)
     print("集計先", audit(out))
 
 
