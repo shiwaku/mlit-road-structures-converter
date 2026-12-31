@@ -1,0 +1,284 @@
+"""検査済み版だけを再集計する。変換キャッシュやネットワークは使用しない。"""
+
+import argparse
+import csv
+import json
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+from . import ALL, KINDS, ROOT, Problem, digest, quiet, save_json, timestamp
+from .pipeline import last
+
+RATINGS = ["I", "II", "III", "IV", "unknown"]
+HEADERS = ["判定Ⅰ", "判定Ⅱ", "判定Ⅲ", "判定Ⅳ", "判定保留"]
+COLUMNS = [
+    "dataset",
+    "pref_code",
+    "uid",
+    "inspection_count",
+    "inspection_year",
+    "rating",
+    "lon",
+    "lat",
+    "position_source",
+    "facility_id",
+    "built_year",
+    "manager",
+    "route",
+    "municipality_jis",
+    "municipality_code_status",
+    "coordinate_disagreement",
+]
+
+
+def csv_table(path, headers, rows):
+    temp = path.with_suffix(".csv.tmp")
+    with temp.open("w", encoding="utf-8-sig", newline="") as out:
+        writer = csv.writer(out, lineterminator="\n")
+        writer.writerow(headers)
+        writer.writerows(rows)
+    temp.replace(path)
+
+
+def rates(c):
+    rated = sum(c[k] for k in RATINGS[:4])
+    return [
+        *(c[k] for k in RATINGS),
+        rated,
+        round(100 * (c["III"] + c["IV"]) / rated, 2) if rated else "",
+    ]
+
+
+def inspect_result(base):
+    import pyarrow.parquet as pq
+
+    pa = pq.ParquetFile(base / "facilities.parquet")
+    if not set(COLUMNS) <= set(pa.schema_arrow.names):
+        raise Problem("市区町村コードの検査列を含む版が必要です。buildで再出力してください。")
+    totals = defaultdict(Counter)
+    regional = defaultdict(Counter)
+    years = defaultdict(Counter)
+    pa_names = set()
+    for batch in pa.iter_batches(batch_size=8192, columns=COLUMNS, use_threads=False):
+        for (
+            ds,
+            pref,
+            uid,
+            n,
+            yr,
+            rating,
+            x,
+            y,
+            loc,
+            fid,
+            built,
+            manager,
+            route,
+            jis,
+            stat,
+            conflict,
+        ) in zip(*(col.to_pylist() for col in batch.columns), strict=True):
+            if ds not in ALL or not 0 <= uid < 2**52 or rating not in (1, 2, 3, 4, None):
+                raise Problem("施設種別、地図ID、判定区分に想定外の値があります。")
+            pref = pref or "未確認"
+            cat = RATINGS[rating - 1] if rating else "unknown"
+            if (x is None) != (y is None):
+                raise Problem("緯度経度の片方だけが空です。")
+            a = totals[ds]
+            b = regional[ds, pref]
+            c = years[ds, yr or 0]
+            pa_names.add(ds)
+            for counter in (a, b, c):
+                counter["records"] += 1
+                counter["located"] += x is not None
+                counter[cat] += 1
+            a["inspections"] += n
+            a["missing_id"] += not fid
+            a["missing_manager"] += not manager
+            a["missing_route"] += not route
+            a["missing_year"] += yr is None
+            a["missing_built"] += built is None
+            a["verified_code"] += bool(jis)
+            a["zero_padded"] += stat == "padded"
+            a["missing_code"] += stat == "missing"
+            a["unverified_code"] += stat not in {"padded", "valid", "missing"}
+            a["coordinate_conflicts"] += conflict
+            a["missing_coordinate"] += loc == "missing"
+            a["invalid_coordinate"] += loc == "outside_or_invalid"
+    return totals, regional, years, pa_names
+
+
+def check_coverage(folder, regional):
+    keys = set()
+    with (folder / "coverage.csv").open(encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            key = row["dataset"], row["pref_code"]
+            if key in keys or key not in regional:
+                raise Problem("都道府県集計のキーに過不足があります。")
+            keys.add(key)
+            ref = regional[key]
+            if (
+                ref["records"] != int(row["records"])
+                or ref["located"] != int(row["located"])
+                or any(
+                    ref[col] != int(row["rating_" + name])
+                    for col, name in zip(RATINGS, ["1", "2", "3", "4", "unknown"], strict=True)
+                )
+            ):
+                raise Problem("都道府県別の件数または判定内訳が一致しません。")
+    if set(regional) != keys:
+        raise Problem("都道府県集計に未収録行があります。")
+
+
+def audit(parent):
+    import pyarrow.parquet as pq
+
+    folder = last(parent)
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf8"))
+    for name in ("facilities.parquet", "inspections.parquet", "coverage.csv", "facilities.pmtiles"):
+        if digest(folder / name) != manifest["files"][name]["sha256"]:
+            raise Problem("入力ファイルに変更があります。")
+    ref = json.loads((ROOT / "config/catalog-20260926.json").read_text(encoding="utf8"))
+    old = {x["id"]: x["data_count"] for x in ref["catalog"]["datasets"]}
+    totals, regional, years, kinds = inspect_result(folder)
+    check_coverage(folder, regional)
+    inspection_rows = Counter()
+    for b in pq.ParquetFile(folder / "inspections.parquet").iter_batches(
+        columns=["dataset"], batch_size=16384, use_threads=False
+    ):
+        inspection_rows.update(b.column(0).to_pylist())
+    sources = {s["ds"]: s for s in manifest["sources"]}
+    if set(sources) != kinds or not set(inspection_rows) <= kinds:
+        raise Problem("テーブル間で対象種別が一致しません。")
+    full = manifest["extent"] == "all_seven_source_counts_matched"
+    if full and set(ALL) != kinds:
+        raise Problem("全国版の対象種別が不足しています。")
+    summary = []
+    annual = []
+    for ds in ALL:
+        if ds not in kinds:
+            continue
+        s = sources[ds]
+        n = totals[ds]
+        if (
+            s["n"] != n["records"]
+            or s["located"] != n["located"]
+            or n["inspections"] != inspection_rows[ds]
+        ):
+            raise Problem(f"{ds} の施設・位置・点検明細のいずれかが一致しません。")
+        if n["missing_coordinate"] + n["invalid_coordinate"] != n["records"] - n["located"]:
+            raise Problem("位置欠損の理由と件数が一致しません。")
+        if full and (s["source_count"] != n["records"] or s["source"] not in {"arcgis", "graphql"}):
+            raise Problem("全国版と取得元の件数が不一致です。")
+        ready = sum(
+            regional.get((ds, f"{code:02d}"), {}).get("records", 0) > 0 for code in range(1, 48)
+        )
+        label = KINDS[ds[5:]]
+        summary.append(
+            [
+                ds,
+                label,
+                old[ds] if full else "",
+                n["records"],
+                n["records"] - old[ds] if full else "",
+                n["located"],
+                n["missing_coordinate"],
+                n["invalid_coordinate"],
+                n["coordinate_conflicts"],
+                ready,
+                n["inspections"],
+                *rates(n),
+                n["missing_year"],
+                n["missing_built"],
+                n["missing_id"],
+                s["duplicate_facility_ids"],
+                n["missing_manager"],
+                n["missing_route"],
+                n["verified_code"],
+                n["zero_padded"],
+                n["missing_code"],
+                n["unverified_code"],
+            ]
+        )
+        for kind, year in sorted(years):
+            if kind == ds:
+                c = years[kind, year]
+                annual.append([ds, label, year or "未確認", c["records"], c["located"], *rates(c)])
+    destination = parent / "audit" / folder.name
+    destination.mkdir(parents=True, exist_ok=True)
+    grade_cols = [*HEADERS, "判定Ⅰ〜Ⅳの件数", "判定Ⅲ・Ⅳの割合（%）"]
+    csv_table(
+        destination / "summary.csv",
+        [
+            "データセットID",
+            "施設種別",
+            "保存目録20260926",
+            "取得行数",
+            "目録との差",
+            "位置あり",
+            "座標なし",
+            "座標範囲外等",
+            "座標不一致",
+            "収録都道府県数",
+            "点検明細行数",
+            *grade_cols,
+            "点検年度不明",
+            "架設建設年不明",
+            "施設ID欠損",
+            "重複した施設IDの種類数",
+            "管理者名欠損",
+            "路線名欠損",
+            "市区町村コード検査合格",
+            "うち先頭ゼロ補正",
+            "市区町村コード欠損",
+            "市区町村コード要確認",
+        ],
+        summary,
+    )
+    csv_table(
+        destination / "by-year.csv",
+        ["データセットID", "施設種別", "代表点検年度", "施設レコード数", "位置あり", *grade_cols],
+        annual,
+    )
+    save_json(
+        destination / "checks.json",
+        dict(
+            checked=timestamp(),
+            source=folder.name,
+            extent=manifest["extent"],
+            manifest_sha256=digest(folder / "manifest.json"),
+            by_dataset={ds: dict(n) for ds, n in totals.items()},
+            note="年度は施設行の代表点検年度。判定Ⅰ〜Ⅳを分母に使用。年度ごとの全点検実績ではない。",
+        ),
+    )
+    return destination
+
+
+def main():
+    quiet()
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument(
+        "base",
+        nargs="?",
+        type=Path,
+        default=ROOT / "out/arcgis-current-full/all",
+        help="latest.jsonのある出力先",
+    )
+    args = p.parse_args()
+    try:
+        print("集計先", audit(args.base))
+    except (Problem, FileNotFoundError, KeyError, ValueError) as exc:
+        print(
+            "検査中断",
+            str(exc)
+            if isinstance(exc, Problem)
+            else "検査済みの版とファイル一式を確認してください。",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

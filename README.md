@@ -83,6 +83,20 @@ uv run --locked python -m rsdb ingest --input raw/seven --snapshot imported
 |`coverage.csv`|UTF-8 BOM付き。種別・都道府県別の件数、位置・ID欠損、判定区分の内訳|
 |`manifest.json`|取得先、取得時刻、件数、版、ズーム別検査、ファイルサイズとSHA-256|
 
+### 取得後の照合と点検年度別の集計
+
+```powershell
+uv run --locked python -m rsdb.audit
+```
+
+既定の全国版を読み取り、`out/arcgis-current-full/all/audit/<版>/` に次を出力する。別の取得版は `python -m rsdb.audit out/取得版/all` のように `latest.json` のあるフォルダを指定する。
+
+- `summary.csv` は施設種別ごとの行数、位置欠損、施設ID重複、収録都道府県数、市区町村コードの検査結果、判定内訳。全7種が取得元の件数と一致する場合だけ保存目録との差を表示する。
+- `by-year.csv` は施設行に採用した点検年度別の判定内訳。Ⅲ・Ⅳの割合は判定Ⅰ〜Ⅳのある行だけを分母とし、該当行がない年は空欄とする。
+- `checks.json` は上記集計の照合記録。施設位置・点検明細・都道府県別件数を3つのファイルから独立に照合する。
+
+各CSVはUTF-8 BOM付き。市区町村別の集計には施設点の `municipality_jis` を使用できる。未確認のコードは空欄で、元の値は `municipality_code_raw` に保持する。[補正の規則と限界](docs/spec.md#市区町村コードを安全に結合する)も参照。
+
 ### DuckDBでの集計例
 
 ```sql
