@@ -2,8 +2,8 @@
   "source": "出典：全国道路施設点検データベース（一般財団法人日本みち研究所、国土交通省）を加工",
   "notice": "このサービスは、国土交通データプラットフォームの API 機能を使用していますが、最新のデータを保証するものではありません。",
   "extent": "all_seven_source_counts_matched",
-  "generated": "2026-12-31T10:24:56+09:00",
-  "checked": "2026-12-31T10:26:25+09:00",
+  "generated": "2026-12-31T10:47:51+09:00",
+  "checked": "2026-12-31T10:49:05+09:00",
   "datasets": {
     "rsdb_bridge": {
       "source_url": "https://services8.arcgis.com/7WU6MyYwq0ewt100/ArcGIS/rest/services/rsdb_bridge/FeatureServer/0",
@@ -215,7 +215,7 @@
       "arcgis_item": "d32ee34b547b42388c405bd9f455abde",
       "edited": "2026-12-08T04:59:02+09:00",
       "started": "2026-12-31T10:20:11+09:00",
-      "completed": "2026-12-31T10:21:01+09:00",
+      "completed": "2026-12-31T10:45:12+09:00",
       "pages": 38,
       "source_count": 18791,
       "previous_catalog": 18769,
@@ -238,7 +238,7 @@
       "missing_manager": 0,
       "missing_route": 0,
       "missing_year": 131,
-      "missing_built": 18791,
+      "missing_built": 2576,
       "verified_code": 18774,
       "zero_padded": 3040,
       "missing_code": 6,
@@ -249,7 +249,14 @@
       "III": 1150,
       "II": 8365,
       "unknown": 249,
-      "IV": 10
+      "IV": 10,
+      "installation_year_check": {
+        "completed": "2026-12-31T10:45:10+09:00",
+        "matched": 18791,
+        "changed": 16215,
+        "valid_years": 16215,
+        "unknown_years": 2576
+      }
     },
     "rsdb_earthwork": {
       "source_url": "https://services8.arcgis.com/7WU6MyYwq0ewt100/ArcGIS/rest/services/rsdb_earthwork/FeatureServer/0",
@@ -314,10 +321,10 @@
   "by_year_rows": 94,
   "by_manager_rows": 4461,
   "output_bytes": {
-    "facilities.parquet": 112058592,
+    "facilities.parquet": 112090131,
     "inspections.parquet": 28562920,
     "coverage.csv": 20506,
-    "facilities.pmtiles": 144454603
+    "facilities.pmtiles": 144547085
   },
   "tiles": {
     "4": {
@@ -354,25 +361,25 @@
       "represented": 821781,
       "tiles": 256,
       "features": 821781,
-      "max_gzip_bytes": 1418322
+      "max_gzip_bytes": 1420193
     },
     "10": {
       "represented": 821781,
       "tiles": 716,
       "features": 821781,
-      "max_gzip_bytes": 453918
+      "max_gzip_bytes": 455339
     },
     "11": {
       "represented": 821781,
       "tiles": 2186,
       "features": 821781,
-      "max_gzip_bytes": 246490
+      "max_gzip_bytes": 246629
     },
     "12": {
       "represented": 821781,
       "tiles": 7146,
       "features": 821781,
-      "max_gzip_bytes": 113875
+      "max_gzip_bytes": 113927
     }
   },
   "independent_check": {

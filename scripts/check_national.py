@@ -184,6 +184,25 @@ def aggregate(base, sample):
             year_range=[min(known), max(known)] if known else None,
             **counts,
         )
+        if repair := s.get("installation_year_check"):
+            matched = int(repair["matched"])
+            changed = int(repair["changed"])
+            valid = int(repair["valid_years"])
+            if not (
+                ds == "rsdb_overhead_signage"
+                and matched == s["n"]
+                and 0 <= changed <= matched
+                and 0 <= valid <= matched
+                and matched - valid == counts["missing_built"]
+            ):
+                raise ValueError("設置年度の補完記録と施設表の集計が一致しません。")
+            sources[ds]["installation_year_check"] = dict(
+                completed=jst(repair["completed"]),
+                matched=matched,
+                changed=changed,
+                valid_years=valid,
+                unknown_years=matched - valid,
+            )
     if len(sources) != 7 or set(sources) != set(sample["matched_by_dataset"]):
         raise ValueError("全種別の標本がそろいません。")
     return dict(
