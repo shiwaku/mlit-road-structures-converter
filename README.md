@@ -11,7 +11,7 @@
 
 ## 公開データ
 
-道路施設7種の公開データは「[全国道路施設点検データベース（基礎項目・7種）](https://github.com/shiwaku/shi-works-catalog/blob/main/catalog/jp-mlit/road-structures/README.md)」として **shi-works カタログに登録済み**。[STAC コレクション](https://catalog.shi-works.com/jp-mlit/road-structures/collection.json)のIDは `jp-mlit/road-structures`。
+道路施設7種の公開データは「[全国道路施設点検データベース（基礎項目・7種）](https://catalog.shi-works.com/jp-mlit/road-structures/README.md)」として **shi-works カタログに登録済み**。[STAC コレクション](https://catalog.shi-works.com/jp-mlit/road-structures/collection.json)のIDは `jp-mlit/road-structures`。
 
 |ダウンロード|収録範囲（2026年12月31日取得分）|サイズ|
 |---|---|---:|
