@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+    <title>道路施設マップ</title>
+    <meta
+      name="description"
+      content="全国道路施設点検データベースの橋梁、トンネルなど7種を地図で検索。健全性の判定や施設種別で絞り込み、点検年度や管理者を確認できます。"
+    />
+    <meta name="referrer" content="no-referrer" />
+  </head>
+  <body>
+    <main id="app" data-view="filter">
+      <aside id="panel" aria-label="施設の表示条件と詳細">
+        <header id="brand">
+          <img src="/mark.svg" alt="" width="39" height="39" />
+          <h1>道路施設マップ<small>ROAD STRUCTURE ATLAS</small></h1>
+          <button
+            id="collapse"
+            class="square quiet"
+            data-icon="panel"
+            title="パネルを閉じる"
+            aria-label="パネルを閉じる"
+          ></button>
+        </header>
+        <div id="mobile-head">
+          <button id="handle" aria-label="パネルを開く" aria-expanded="false"><span></span></button>
+          <div class="mobile-row">
+            <div class="mobile-stat" aria-live="polite" aria-atomic="true">
+              <span id="mobile-caption">表示範囲の施設</span>
+              <strong id="mobile-number">—</strong><span>件</span>
+            </div>
+            <button id="mobile-filter" class="soft" data-icon="filter">絞り込み</button>
+            <button id="mobile-list" class="solid" data-icon="list">一覧</button>
+            <button
+              id="mobile-close"
+              class="square quiet"
+              data-icon="close"
+              aria-label="閉じる"
+            ></button>
+          </div>
+          <div class="strip" id="mobile-strip" aria-hidden="true"></div>
+        </div>
+        <div class="page" id="filter-view">
+          <div class="scroll">
+            <div id="count-banner">
+              <span class="scope"
+                ><span data-icon="expand"></span><span id="scope-label">表示範囲の施設</span></span
+              >
+              <div class="numbers" aria-live="polite" aria-atomic="true">
+                <strong id="number">—</strong>件<span id="baseline"></span>
+              </div>
+            </div>
+            <section class="facets" aria-labelledby="grade-title">
+              <div class="section-head">
+                <h2 id="grade-title">健全性の判定</h2>
+                <button
+                  class="inline-help"
+                  id="grade-help"
+                  title="判定の読み方"
+                  aria-label="判定の読み方"
+                  data-icon="info"
+                ></button>
+                <button data-group="grades" class="text-action">すべて解除</button>
+              </div>
+              <div class="strip" id="strip" aria-hidden="true"></div>
+              <div id="grades"></div>
+            </section>
+            <section class="facets" aria-labelledby="kind-title">
+              <div class="section-head">
+                <h2 id="kind-title">施設種別</h2>
+                <button data-group="kinds" class="text-action">すべて解除</button>
+              </div>
+              <div id="kinds"></div>
+            </section>
+          </div>
+          <div class="actions">
+            <button class="soft" id="reset" data-icon="reset">リセット</button>
+            <button class="solid" id="show-list" data-icon="list">施設一覧</button>
+            <button class="solid" id="show-map" data-icon="map">地図を見る</button>
+          </div>
+        </div>
+        <div class="page" id="list-view" hidden>
+          <header class="subhead">
+            <button
+              class="square quiet"
+              data-icon="back"
+              id="back-filter"
+              aria-label="絞り込みに戻る"
+            ></button>
+            <h2>施設一覧</h2>
+            <span id="list-count"></span>
+          </header>
+          <div class="scroll" id="item-list" aria-live="polite"></div>
+          <div class="pager">
+            <button id="previous" class="square soft" data-icon="left" aria-label="前のページ"></button>
+            <span id="page-label"></span>
+            <button id="next" class="square soft" data-icon="right" aria-label="次のページ"></button>
+          </div>
+        </div>
+        <div class="page" id="detail-view" hidden>
+          <header class="subhead">
+            <button class="square quiet" data-icon="back" id="back-detail" aria-label="戻る"></button>
+            <h2>施設詳細</h2>
+            <div id="near" hidden>
+              <button id="prev-pin" class="square quiet" data-icon="left" aria-label="前の施設"></button>
+              <span id="near-label"></span>
+              <button
+                id="next-pin"
+                class="square quiet"
+                data-icon="right"
+                aria-label="次の施設"
+              ></button>
+            </div>
+          </header>
+          <div class="scroll" id="details" role="region" aria-label="施設詳細" tabindex="-1"></div>
+          <div class="actions">
+            <button class="soft" id="copy-coord" data-icon="copy">座標をコピー</button>
+            <button class="solid" id="center" data-icon="locate">中心に表示</button>
+          </div>
+        </div>
+      </aside>
+      <section id="stage" aria-label="地図">
+        <div id="map"></div>
+        <div id="bar">
+          <button
+            id="restore"
+            class="square floating"
+            data-icon="panel"
+            aria-label="パネルを開く"
+            title="パネルを開く"
+          ></button>
+          <div id="finder">
+            <div id="input-wrap" class="floating">
+              <span class="magnifier" data-icon="search"></span>
+              <img src="/mark.svg" alt="" width="31" height="31" class="mobile-mark" />
+              <input
+                type="search"
+                id="search"
+                autocomplete="off"
+                maxlength="80"
+                placeholder="施設名・地名・路線名で検索"
+                aria-label="全国の施設名・地名・路線名を検索"
+                aria-controls="hits"
+                aria-expanded="false"
+                aria-autocomplete="list"
+                role="combobox"
+              />
+              <kbd>/</kbd>
+              <button
+                id="erase"
+                class="square quiet"
+                hidden
+                data-icon="close"
+                aria-label="検索を閉じる"
+              ></button>
+            </div>
+            <div class="floating" id="suggestions" hidden>
+              <div id="hits" role="listbox" aria-label="検索候補"></div>
+              <span id="search-alert" class="sr" role="status"></span>
+            </div>
+          </div>
+          <div id="tools">
+            <button
+              id="layers"
+              class="floating"
+              aria-label="背景地図"
+              aria-expanded="false"
+              aria-controls="bases"
+            >
+              <span data-icon="layers"></span><span class="tool-label">背景地図</span
+              ><span data-icon="down"></span>
+            </button>
+            <div class="floating" id="bases" aria-label="背景地図を選択" hidden></div>
+          </div>
+          <button
+            class="floating square"
+            id="info"
+            data-icon="info"
+            aria-label="地図の使い方と出典"
+            title="地図の使い方と出典"
+          ></button>
+        </div>
+        <div id="navigation">
+          <div class="floating group">
+            <button
+              class="square"
+              id="all"
+              data-icon="expand"
+              title="全域を表示"
+              aria-label="全域を表示"
+            ></button>
+            <button
+              class="square"
+              id="locate"
+              data-icon="locate"
+              title="現在地を表示"
+              aria-label="現在地を表示"
+            ></button>
+          </div>
+          <div class="floating group">
+            <button class="square" id="zoom-in" data-icon="plus" title="拡大" aria-label="拡大"></button>
+            <button
+              class="square"
+              id="zoom-out"
+              data-icon="minus"
+              title="縮小"
+              aria-label="縮小"
+            ></button>
+          </div>
+        </div>
+        <div id="empty" class="floating" hidden>
+          <span>条件に合う施設がありません</span
+          ><button class="text-action" id="clear-empty">条件をリセット</button>
+        </div>
+        <div id="live-status" class="floating" hidden role="status">
+          <span id="live-text"></span><button id="reload-area" class="text-action" hidden>再試行</button>
+        </div>
+        <div id="notice" class="floating" hidden role="status"></div>
+        <div id="credits">
+          <button id="info-source">全国道路施設点検データベース</button><span id="attribution"></span>
+        </div>
+      </section>
+    </main>
+    <dialog id="about" aria-labelledby="about-title">
+      <header>
+        <h2 id="about-title">道路施設マップについて</h2>
+        <button class="square quiet" data-icon="close" id="close-about" aria-label="閉じる"></button>
+      </header>
+      <div class="scroll">
+        <p id="date"></p>
+        <p id="pages-note" hidden></p>
+        <h3>表示と絞り込み</h3>
+        <p>
+          広域の青い円は、表示範囲内の施設をまとめた件数です。拡大すると個々の施設を判定色で表示します。近接した施設は詳細の左右ボタンで切り替えられます。
+        </p>
+        <p>
+          各選択肢の数字にはもう一方の条件を反映しています。全国検索では絞り込みの外も検索します。地域名と施設名を空白で区切ると両方を含む施設に絞れます。
+        </p>
+        <h3>判定の読み方</h3>
+        <p>
+          施設ごとに点検年度が異なります。Ⅰ〜Ⅳの代表判定を特定できない施設は「判定不明」です。判定から現在の通行可否は判断できません。
+        </p>
+        <h3>出典</h3>
+        <p id="credit"></p>
+        <p id="api-note"></p>
+        <p class="refs">
+          <a href="https://www.rirs.or.jp/tenken-db/" target="_blank" rel="noopener"
+            >全国道路施設点検データベース</a
+          ><a href="https://www.mlit.go.jp/common/001260174.pdf#page=6" target="_blank" rel="noopener"
+            >健全性の診断区分</a
+          >
+        </p>
+        <p id="base-note"></p>
+        <details>
+          <summary>地理院タイルの出典と画像提供者</summary>
+          <p>
+            <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener"
+              >国土地理院の淡色地図・写真</a
+            >。淡色地図の広域の海岸線は米国 National Imagery and Mapping Agency の Vector Map Level
+            0（VMAP0、Bethesda、USGS Information Services、1997年）に由来します。
+          </p>
+          <p>
+            写真は全国最新写真、一部に GRUS画像（© Axelspace）を使用。全国の衛星画像は Landsat
+            8（GSI、TSIC、GEO Grid/AIST、米国地質調査所提供）、海底地形は
+            GEBCO。世界衛星モザイクの画像提供は
+            <a href="https://lpdaac.usgs.gov/data_access" target="_blank" rel="noopener">NASA LP DAAC</a
+            >（USGS EROS、米国サウスダコタ州スーフォールズ）です。
+          </p>
+        </details>
+      </div>
+    </dialog>
+    <div id="failure" hidden role="alert">
+      <div>
+        <img src="/mark.svg" width="42" height="42" alt="" />
+        <h2 id="problem"></h2>
+        <p id="guide"></p>
+        <code id="command"></code><button class="solid" id="retry">再読み込み</button>
+      </div>
+    </div>
+    <noscript>地図の表示にはJavaScriptが必要です。</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
