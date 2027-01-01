@@ -8,7 +8,17 @@
 
 - [全国の検証結果](docs/validation.md)と[件数の記録](reports/national-check.json)を参照。施設IDは種別間で191種類が重複する。異なる種別をまとめるときは `dataset` と `facility_id` を組み合わせる。出力内の地図や明細との結合には `uid` を使う。
 - 門型標識18,791件のうち、設置年度を16,215件で確認した。取得元で空欄の2,576件は空欄のまま残した。[補完前後の検査](docs/validation.md#設置年度の補完前後の検査)で、施設点と点検明細に意図しない変更がないことを確認した。
-- [shi-works カタログ](https://catalog.shi-works.com/jp-mlit/road-structures/collection.json)では同じ取得分から公開項目を選んだ[GeoParquet](https://catalog.shi-works.com/jp-mlit/road-structures/jp-mlit-road-structures.parquet)（42.2 MB）と[PMTiles](https://catalog.shi-works.com/jp-mlit/road-structures/jp-mlit-road-structures.pmtiles)（82.8 MB）を配信している。原典の施設IDや行政コード、点検明細は含めていない。公開版の行番号 `row_id` は同じ版のタイルとの対応にだけ使う。
+
+## 公開データ
+
+道路施設7種の公開データは「[全国道路施設点検データベース（基礎項目・7種）](https://catalog.shi-works.com/jp-mlit/road-structures/README.md)」として **shi-works カタログに登録済み**。[STAC コレクション](https://catalog.shi-works.com/jp-mlit/road-structures/collection.json)のIDは `jp-mlit/road-structures`。
+
+|ダウンロード|収録範囲（2026年12月31日取得分）|サイズ|
+|---|---|---:|
+|[GeoParquet](https://catalog.shi-works.com/jp-mlit/road-structures/jp-mlit-road-structures.parquet)|位置のない34件を含む全821,815件|42.2 MB|
+|[PMTiles](https://catalog.shi-works.com/jp-mlit/road-structures/jp-mlit-road-structures.pmtiles)|位置のある821,781件|82.8 MB|
+
+公開版には原典の施設IDや行政コード、点検明細を含めていない。GeoParquetの行番号 `row_id` は同じ版のタイルとの対応にだけ使う。
 
 ## 道路施設マップ
 
