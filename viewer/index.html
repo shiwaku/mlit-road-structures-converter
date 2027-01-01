@@ -6,6 +6,11 @@
     <meta name="theme-color" content="#ffffff" />
     <link rel="icon" href="/mark.svg" type="image/svg+xml" />
     <title>道路施設マップ</title>
+    <meta
+      name="description"
+      content="全国道路施設点検データベースの橋梁、トンネルなど7種を地図で検索。健全性の判定や施設種別で絞り込み、点検年度や管理者を確認できます。"
+    />
+    <meta name="referrer" content="no-referrer" />
   </head>
   <body>
     <main id="app" data-view="filter">
@@ -42,7 +47,9 @@
         <div class="page" id="filter-view">
           <div class="scroll">
             <div id="count-banner">
-              <span class="scope"><span data-icon="expand"></span>表示範囲の施設</span>
+              <span class="scope"
+                ><span data-icon="expand"></span><span id="scope-label">表示範囲の施設</span></span
+              >
               <div class="numbers" aria-live="polite" aria-atomic="true">
                 <strong id="number">—</strong>件<span id="baseline"></span>
               </div>
@@ -209,6 +216,9 @@
           <span>条件に合う施設がありません</span
           ><button class="text-action" id="clear-empty">条件をリセット</button>
         </div>
+        <div id="live-status" class="floating" hidden role="status">
+          <span id="live-text"></span><button id="reload-area" class="text-action" hidden>再試行</button>
+        </div>
         <div id="notice" class="floating" hidden role="status"></div>
         <div id="credits">
           <button id="info-source">全国道路施設点検データベース</button><span id="attribution"></span>
@@ -222,6 +232,7 @@
       </header>
       <div class="scroll">
         <p id="date"></p>
+        <p id="pages-note" hidden></p>
         <h3>表示と絞り込み</h3>
         <p>
           広域の青い円は、表示範囲内の施設をまとめた件数です。拡大すると個々の施設を判定色で表示します。近接した施設は詳細の左右ボタンで切り替えられます。

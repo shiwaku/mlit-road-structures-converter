@@ -14,6 +14,7 @@ import { mapNames, type Base } from './basemap.ts'
 import { Atlas, setUpProtocol } from './map.ts'
 import { Selector } from './filters.ts'
 import { setupSearch } from './search.ts'
+import type { PublicMap, Phase } from './pages.ts'
 import { DETAIL_ZOOM, PAGE_SIZE, type Summary } from './spatial.ts'
 import { icon } from './icons.ts'
 import {
@@ -33,7 +34,11 @@ import {
 const app = el('app')
 const mobile = matchMedia('(max-width: 760px)')
 const about = el<HTMLDialogElement>('about')
-const worker = new Worker(new URL('./spatial.worker.ts', import.meta.url), { type: 'module' })
+const published = import.meta.env.MODE === 'pages'
+const worker = published
+  ? undefined
+  : new Worker(new URL('./spatial.worker.ts', import.meta.url), { type: 'module' })
+let online: PublicMap | undefined
 type View = 'filter' | 'list' | 'detail'
 let view: View = 'filter'
 let origin: View = 'filter'
@@ -66,27 +71,27 @@ const filters = new Selector(() => {
 function refresh() {
   if (!atlas?.ready) return
   const zoom = atlas.map.getZoom()
-  worker.postMessage({
-    serial: ++serial,
-    size: info.located,
-    query: {
-      bounds: atlas.bounds(),
-      zoom,
-      filters: filters.values,
-      page: view === 'list' ? page : undefined,
-    },
-  })
+  const query = {
+    bounds: atlas.bounds(),
+    zoom,
+    filters: { ...filters.values },
+    page: view === 'list' ? page : undefined,
+  }
+  serial++
+  if (online) online.refresh(query, present)
+  else worker?.postMessage({ serial, size: info.located, query })
 }
 
 async function showPage(s: Summary) {
-  if (!s.rows.length && s.count && page !== 0) {
+  const wide = !!online && atlas.map.getZoom() < DETAIL_ZOOM
+  if (!wide && !s.rows.length && s.count && page !== 0) {
     page = 0
     return refresh()
   }
   const target = el('item-list')
-  pagination(s.count, page, PAGE_SIZE)
+  if (!wide) pagination(s.count, page, PAGE_SIZE)
   listRequest?.abort()
-  if (!s.rows.length) {
+  if (!wide && !s.rows.length) {
     target.replaceChildren(
       element(
         'p',
@@ -99,33 +104,117 @@ async function showPage(s: Summary) {
   const current = (listRequest = new AbortController())
   const query = serial
   target.setAttribute('aria-busy', 'true')
+  if (wide) {
+    text('list-count', '表示範囲内')
+    text('page-label', '取得中…')
+    el<HTMLButtonElement>('previous').disabled = true
+    el<HTMLButtonElement>('next').disabled = true
+  }
   if (!target.childNodes.length) target.append(element('p', 'message', '一覧を読み込んでいます…'))
   try {
-    const items = await request<Facility[]>('/api/list?rows=' + s.rows.join(','), current.signal)
-    if (view !== 'list' || query !== serial) return
-    target.replaceChildren(...items.map((v) => facilityRow(v, () => select([v], true))))
+    const { items, more } = online
+      ? await online.list(s, current.signal)
+      : {
+          items: await request<Facility[]>('/api/list?rows=' + s.rows.join(','), current.signal),
+          more: false,
+        }
+    if (view !== 'list' || query !== serial || current.signal.aborted) return
+    if (wide) {
+      const start = page * PAGE_SIZE
+      text(
+        'page-label',
+        items.length ? fmt(start + 1) + ' – ' + fmt(start + items.length) + ' 件' : '0 件',
+      )
+      el<HTMLButtonElement>('previous').disabled = page === 0
+      el<HTMLButtonElement>('next').disabled = !more
+    }
+    if (!items.length)
+      target.replaceChildren(element('p', 'message', 'この範囲には該当する施設がありません。'))
+    else target.replaceChildren(...items.map((v) => facilityRow(v, () => select([v], true))))
     target.scrollTop = restoreScroll
     restoreScroll = 0
   } catch {
-    if (!current.signal.aborted)
-      target.replaceChildren(element('p', 'message', '一覧を取得できませんでした。'))
+    if (!current.signal.aborted) {
+      if (wide) {
+        text('page-label', '取得できません')
+        el<HTMLButtonElement>('previous').disabled = page === 0
+      }
+      const retry = document.createElement('button')
+      retry.className = 'soft'
+      retry.textContent = '再試行'
+      retry.onclick = refresh
+      target.replaceChildren(element('p', 'message', '一覧を取得できませんでした。'), retry)
+    }
   } finally {
     if (listRequest === current) target.removeAttribute('aria-busy')
   }
 }
 
-worker.onmessage = ({ data }: MessageEvent<{ serial: number; error?: boolean; result: Summary }>) => {
-  if (data.serial !== serial) return
-  if (data.error) {
-    notify('施設件数を取得できません。入力ファイルをご確認ください。')
-    return
+if (worker)
+  worker.onmessage = ({ data }: MessageEvent<{ serial: number; error?: boolean; result: Summary }>) => {
+    if (data.serial !== serial) return
+    if (data.error) {
+      notify('施設件数を取得できません。入力ファイルをご確認ください。')
+      return
+    }
+    present(data.result)
   }
-  const summary = data.result
+if (worker) worker.onerror = () => notify('施設の集計に失敗しました。再読み込みしてください。')
+
+function present(summary: Summary, phase?: Phase, markers?: Facility[]) {
+  if (markers) atlas.facilities(markers)
   filters.update(summary)
   if (atlas.map.getZoom() < DETAIL_ZOOM) atlas.groups(summary.groups)
-  if (view === 'list') void showPage(summary)
+  if (phase) {
+    const loading = phase.kind === 'loading'
+    const error = phase.kind === 'partial'
+    const overview = phase.kind === 'overview'
+    const label = overview
+      ? '広域のメッシュ集計'
+      : loading
+        ? '施設を取得中'
+        : error
+          ? '取得できた施設'
+          : '表示範囲の施設'
+    text('scope-label', label)
+    if (phase.kind !== 'complete') text('mobile-caption', label)
+    const status = el('live-status')
+    status.hidden = !error && !loading
+    status.classList.toggle('loading', loading)
+    el('reload-area').hidden = !error
+    if (loading || error) {
+      el('empty').hidden = true
+      text(
+        'live-text',
+        loading
+          ? '施設を取得中　' + phase.completed + ' / ' + ids.length
+          : '施設 ' + phase.failed + ' 種を取得できません',
+      )
+      if (phase.completed === phase.failed) {
+        text('number', '—')
+        text('mobile-number', '—')
+      }
+    }
+    if (loading && view === 'list') {
+      el('item-list').replaceChildren(element('p', 'message', '表示範囲の施設を取得中…'))
+      text('list-count', '')
+      text('page-label', phase.completed + ' / ' + ids.length + ' 種')
+      el<HTMLButtonElement>('previous').disabled = true
+      el<HTMLButtonElement>('next').disabled = true
+      return
+    }
+  }
+  if (view === 'list') {
+    void showPage(summary)
+    if (phase?.kind === 'partial') {
+      const retry = document.createElement('button')
+      retry.className = 'text-action'
+      retry.textContent = '一部未取得・再試行'
+      retry.onclick = () => el('reload-area').click()
+      el('list-count').replaceChildren(retry)
+    }
+  }
 }
-worker.onerror = () => notify('施設の集計に失敗しました。再読み込みしてください。')
 
 function sheet(open: boolean) {
   app.classList.toggle('expanded', open)
@@ -249,6 +338,10 @@ function setupControls() {
     el('panel').inert = false
     el('collapse').focus()
   })
+  click('reload-area', () => {
+    online?.clear()
+    refresh()
+  })
   click('show-list', openList)
   click('mobile-list', openList)
   click('mobile-filter', () => switchView('filter'))
@@ -337,6 +430,7 @@ function setupControls() {
       }
       select([item], true)
     },
+    online,
   )
   for (const key of Object.keys(mapNames) as Base[]) {
     const row = document.createElement('button')
@@ -406,7 +500,11 @@ function mapError(target: string) {
     background('standard')
     notify('地理院タイルを読み込めないため標準地図に戻しました')
   } else if (target === 'rsdb') {
-    notify('施設タイルを取得できません。ローカルのデータをご確認ください。')
+    notify(
+      online
+        ? '施設を描画できません。再読み込みしてください。'
+        : '施設タイルを取得できません。ローカルのデータをご確認ください。',
+    )
   } else if (target === 'osm' && currentBase === 'standard') {
     notify('背景地図を取得できません。別の背景地図をお試しください。')
   }
@@ -414,8 +512,13 @@ function mapError(target: string) {
 
 async function init() {
   try {
-    info = await request<Catalog>('/api/config')
+    if (published) {
+      online = await (await import('./pages.ts')).openPages()
+      info = online.overview.config
+    } else info = await request<Catalog>('/api/config')
   } catch {
+    if (published)
+      return fail('地図を読み込めません', '通信状態を確認し、ページを再読み込みしてください。')
     fail(
       '地図サーバーに接続できません',
       'リポジトリのルートでローカルサーバーを起動してください。',
@@ -448,6 +551,22 @@ async function init() {
       fmt(info.records - info.located) +
       ' 件は地図と検索の対象外です。',
   )
+  if (online) {
+    text(
+      'date',
+      date +
+        ' の全国集計は位置のある ' +
+        fmt(info.located) +
+        ' 件が対象です。位置のない ' +
+        fmt(info.records - info.located) +
+        ' 件は除外しました。',
+    )
+    el('pages-note').hidden = false
+    text(
+      'pages-note',
+      '広域では約2km四方の区画の中心を基準に集計します。拡大時の施設点・一覧・全国検索は国土交通省のArcGIS公開サービスから直接取得します。表示範囲や更新時期により広域の件数と異なることがあります。地図の表示範囲と、全国検索を実行したときの検索語がArcGISに送信されます。',
+    )
+  }
   const channels = info.channels.map(
     (v) => ({ arcgis: 'ArcGIS', graphql: 'GraphQL', local: 'ローカル入力' })[v] || v,
   )

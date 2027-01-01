@@ -7,6 +7,8 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build",
+    "build:pages": "tsc --noEmit && vite build --mode pages --outDir site",
+    "test:pages": "node tests/pages.mjs",
     "start": "npm run build && uv run --project .. --locked python serve.py --open",
     "dev": "vite --host 127.0.0.1",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",

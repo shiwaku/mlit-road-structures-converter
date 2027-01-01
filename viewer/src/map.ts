@@ -121,12 +121,15 @@ export class Atlas {
 
   private addData() {
     const m = this.map
-    m.addSource('rsdb', {
-      type: 'vector',
-      bounds: this.info.bounds,
-      minzoom: 9,
-      url: 'pmtiles://' + new URL('/api/roads.pmtiles', location.href).href,
-    })
+    if (this.info.live) {
+      m.addSource('rsdb', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+    } else
+      m.addSource('rsdb', {
+        type: 'vector',
+        bounds: this.info.bounds,
+        minzoom: 9,
+        url: 'pmtiles://' + new URL('/api/roads.pmtiles', location.href).href,
+      })
     m.addSource('bins', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
     m.addLayer({
       id: 'bubbles',
@@ -159,7 +162,7 @@ export class Atlas {
       id: 'dots',
       type: 'circle',
       source: 'rsdb',
-      'source-layer': 'facilities',
+      ...(this.info.live ? {} : { 'source-layer': 'facilities' }),
       minzoom: DETAIL_ZOOM,
       layout: { 'circle-sort-key': ['coalesce', ['get', 'rating'], 0] },
       paint: {
@@ -182,6 +185,20 @@ export class Atlas {
     ])
   }
 
+  private visible = new Map<number, Facility>()
+  facilities(items: Facility[]) {
+    const source = this.map.getSource<maplibregl.GeoJSONSource>('rsdb')
+    this.visible = new Map(items.map((v) => [v.uid, v]))
+    source?.setData({
+      type: 'FeatureCollection',
+      features: items.map((v) => ({
+        type: 'Feature',
+        id: v.uid,
+        properties: { dataset: v.dataset, rating: v.rating ?? 0 },
+        geometry: { type: 'Point', coordinates: [v.lon, v.lat] },
+      })),
+    })
+  }
   groups(groups: Group[]) {
     const source = this.map.getSource<maplibregl.GeoJSONSource>('bins')
     source?.setData({
@@ -278,6 +295,11 @@ export class Atlas {
   private items(features: MapGeoJSONFeature[]) {
     const values = new Map<number, Facility>()
     for (const f of features) {
+      if (this.info.live) {
+        const item = this.visible.get(Number(f.id))
+        if (item && included(item, this.filters)) values.set(item.uid, item)
+        continue
+      }
       const [lon, lat] = pin(f)
       const v = { ...f.properties, uid: Number(f.id), lon, lat, tiled: true } as Facility
       if (included(v, this.filters)) values.set(v.uid, v)

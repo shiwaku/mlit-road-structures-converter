@@ -229,6 +229,21 @@ dt, dd { padding: 13px 0; border-bottom: 1px solid var(--line) }
 dt { color: var(--mute) }
 dd { overflow-wrap: anywhere; font-weight: 580; font-variant-numeric: tabular-nums }
 .detail-note { font-size: 12px; line-height: 1.8; margin-top: 17px; color: var(--mute) }
+#live-status {
+  position: absolute; bottom: 38px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 155px);
+  display: flex; align-items: center; justify-content: center; gap: 10px; border-radius: 12px; width: max-content;
+  padding: 6px 15px; font-size: 12.5px; min-height: 42px; font-weight: 580;
+}
+#live-status.loading:before {
+  content: ''; border-radius: 50%; width: 12px; height: 12px; border: 2px solid var(--soft);
+  border-top-color: var(--accent); border-left-color: var(--accent); animation: loading .85s linear infinite;
+}
+@keyframes loading { to { transform: rotate(360deg) } }
+#live-status:not(.loading) { border: 1px solid #f7ab54 }
+@media (max-width: 760px) {
+  #live-status { bottom: 59px; max-width: calc(100% - 105px); font-size: 12px; padding: 6px 11px; gap: 7px }
+  #app.expanded #live-status { display: none }
+}
 #notice, #empty { position: absolute; left: 50%; transform: translateX(-50%); bottom: 34px; padding: 12px 18px; font-size: 13px; font-weight: 550; max-width: calc(100% - 160px); width: max-content; text-align: center }
 #empty { display: flex; align-items: center; gap: 12px; padding-block: 9px }
 #notice { background: #192e4c; color: white; z-index: 4; pointer-events: none }
