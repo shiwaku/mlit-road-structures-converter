@@ -1,0 +1,25 @@
+{
+  "name": "road-structures-viewer",
+  "version": "1.0.0",
+  "description": "全国道路施設点検データベースのローカル地図",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "start": "npm run build && uv run --project .. --locked python serve.py --open",
+    "dev": "vite --host 127.0.0.1",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test:browser": "node tests/viewer.mjs"
+  },
+  "dependencies": {
+    "maplibre-gl": "5.24.0",
+    "pmtiles": "4.5.0"
+  },
+  "devDependencies": {
+    "@types/geojson": "7946.0.16",
+    "playwright-core": "1.65.1",
+    "typescript": "5.9.3",
+    "vite": "8.3.4"
+  }
+}

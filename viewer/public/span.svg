@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 324 116" fill="none">
+  <defs>
+    <linearGradient id="night" x2=".98" y2=".3">
+      <stop stop-color="#112d6e"/><stop offset="1" stop-color="#235beb"/>
+    </linearGradient>
+    <pattern id="grid" width="14" height="14" patternUnits="userSpaceOnUse">
+      <path d="M0 14V0h14" stroke="#d6e7ff" stroke-opacity=".22" stroke-width=".6" />
+    </pattern>
+    <linearGradient id="fade"><stop stop-color="#122e70"/><stop offset=".29" stop-color="#183a9b" stop-opacity=".8"/><stop offset=".61" stop-color="#1846ba" stop-opacity="0"/></linearGradient>
+    <g id="tower">
+      <path fill="#4071e4" stroke="#a7ccff" stroke-width="1.15" d="m-7 98 2-92h3l-1 92zM4 98 2 6h3l3 92z"/>
+      <path d="M-4 12h8m-8 2h8m-8 29H5m-9 2h9M-5 80H6M-11 99h22v3h-22z" stroke="#acd2ff" stroke-width="1.05"/>
+      <path d="M-4 6h2v15h-2zm7 0h2v15H3z" fill="#b2d6ff"/>
+    </g>
+    <path id="waves" d="M0 0h26m4 0h32m18 0h70m6 0h19m4 0h8m7 0h31m8 0h9m20 0h22m4 0h31"/>
+  </defs>
+  <path d="M0 0h324v116H0z" fill="url(#night)"/>
+  <path d="M0 0h324v116H0z" fill="url(#grid)" opacity=".5"/>
+  <path d="M83 90h16V79h5V68h5v9h5v-4h6v17h6v-9h6V66h7v-4h5v15h8V59h6v-6h4v9h3v15h6V66h8v8h6v8h8V71h12v5h4v-4h8V61h5v-7h8v29h5v-7h8V64h7v14h6V63h6v-4h6v18h6V64h3v-7h4v7h6V42h12v8h6v19h5V53h12v-3h8v46H83Z" fill="#72afff" opacity=".24"/>
+  <path d="M100 96h236" stroke="#abd6ff" stroke-width=".8" opacity=".62"/>
+  <g fill="#3f73dd" stroke="#8eb9ff" stroke-width=".8"><path d="M117 89v7h4v-7m25-3v11h4V86m78-7v18h6V79m74-11v31h7V68"/></g>
+  <g stroke="#a6cdff" stroke-width=".69" opacity=".85">
+    <path d="m134 87 50-39 41 31m-82 7 41-35 35 29m-69 5 34-31 30 26m-58 4 28-27 24 24m-45 2 21-23 17 22m-31 1 14-20 11 19"/>
+    <path d="M190 82 269 14l84 52M197 82l72-63 79 48M205 80l64-56 74 43M211 80l58-51 69 39M217 79l52-45 64 34M224 78l45-39 56 30M230 77l39-33 47 26M236 76l33-27 39 22M243 76l26-22 31 18M250 75l19-16 22 14M257 74l12-10 13 10"/>
+  </g>
+  <use href="#tower" transform="translate(184 44) scale(.54)"/>
+  <use href="#tower" transform="translate(269 8) scale(.94)"/>
+  <path fill="#204ec6" stroke="#b6d9ff" stroke-width="1.2" d="M84 90Q185 87 324 67v5Q188 89 84 92Z"/>
+  <path d="M100 88Q190 83 324 64" stroke="#d8e7ff" stroke-width=".65"/>
+  <g stroke="#8fc2ff" stroke-width=".7" opacity=".75">
+    <use href="#waves" x="43" y="100"/><use href="#waves" x="99" y="104"/>
+    <use href="#waves" x="21" y="108"/><use href="#waves" x="116" y="112"/>
+    <path d="M255 102h24m-19 4h14m-12 5h8m-90-11h7m-3 3h4m3-3h3m88 10h3"/>
+  </g>
+  <path d="M0 0h324v116H0z" fill="url(#fade)"/>
+</svg>

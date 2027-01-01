@@ -10,9 +10,13 @@
 - 門型標識18,791件のうち、設置年度を16,215件で確認した。取得元で空欄の2,576件は空欄のまま残した。[補完前後の検査](docs/validation.md#設置年度の補完前後の検査)で、施設点と点検明細に意図しない変更がないことを確認した。
 - このリポジトリに施設データは含めていない。実測の取得経路はArcGIS。国交DPF GraphQL経路による全件取得と、加工データの配布可否は未確認。
 
+## 道路施設マップ
+
+変換後に [viewer/start.cmd](viewer/start.cmd) をダブルクリックすると、このPCのブラウザで施設を確認できる。施設名や地名での全国検索、健全性と施設種別による絞り込み、表示範囲の一覧と施設詳細に対応。初回ビルドには Node.js 22.12 以上と npm を使う。別の出力を開く方法や背景地図の設定は[ビューアの使い方](viewer/README.md)を参照。
+
 ## 使い方
 
-Python 3.12以上と [uv](https://docs.astral.sh/uv/) を使用する。PowerShellでこのディレクトリから実行する。ブラウザ、Docker、WSL、tippecanoe は不要。
+Python 3.12以上と [uv](https://docs.astral.sh/uv/) を使用する。PowerShellでこのディレクトリから実行する。データの変換にはブラウザ、Docker、WSL、tippecanoe は不要。
 
 ```powershell
 uv run --locked python -m rsdb run
