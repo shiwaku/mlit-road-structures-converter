@@ -59,6 +59,16 @@ export class Selector {
     el('app').classList.toggle('filtered', this.filtered)
     this.onChange()
   }
+  clearCounts() {
+    this.last = undefined
+    text('number', '—')
+    text('mobile-number', '—')
+    text('baseline', '')
+    el('empty').hidden = true
+    for (const [section, i] of this.boxes) text(section + '-' + i, '—')
+    el('strip').replaceChildren()
+    el('mobile-strip').replaceChildren()
+  }
   update(summary: Summary) {
     const same =
       this.last?.count === summary.count &&
