@@ -9,7 +9,7 @@
 [公開版](https://shiwaku.github.io/mlit-road-structures-converter/)は、[規約第11条第1項と別紙1](https://rirs.or.jp/tenken-db/pdf/view/etsuran_kiyaku.pdf#page=7)の無償基礎項目を使う。国土交通省の[7種の公開レイヤー](spec.md#取得経路)は2027年1月1日に公開設定と各アイテムの利用条件の表示を確認した。ArcGISでの利用条件表示は「独自利用規約」。地図の下端と説明画面に出典を記載した。点検DBのログイン情報、有料データ、写真は使わない。
 
 - **配信**　GitHub Pagesには画面とプログラムを配置する。公開版は[shi-works カタログのコレクション](https://catalog.shi-works.com/jp-mlit/road-structures/collection.json)を開き、Cloudflare R2にある同じ取得分のGeoParquetとPMTilesを部分取得する。国土交通省のArcGISは変換時の取得元であり、閲覧中や通信失敗時には照会しない。
-- **収録範囲**　2026年12月31日取得分の821,815件のうち、位置のある821,781件を地図、一覧、検索で扱う。位置のない橋梁16件とトンネル18件はGeoParquetに残している。[公開ファイルの説明と列一覧](https://github.com/shiwaku/shi-works-catalog/blob/main/catalog/jp-mlit/road-structures/README.md)を参照。原典の施設ID、DPF ID、行政コード、点検明細、写真は公開ファイルに含めない。
+- **収録範囲**　2026年12月31日取得分の821,815件のうち、位置のある821,781件を地図、一覧、検索で扱う。位置のない橋梁16件とトンネル18件はGeoParquetに残している。[公開ファイルの説明と列一覧](https://catalog.shi-works.com/jp-mlit/road-structures/README.md)を参照。原典の施設ID、DPF ID、行政コード、点検明細、写真は公開ファイルに含めない。
 - **施設点と座標**　PMTilesの `facilities` レイヤーのフィーチャIDは、この版のGeoParquetで1から始まる行番号 `row_id` に対応する。施設種別と判定、位置の整合を確認してから、元の座標を表示する。行番号を別の版との結合に使わない。
 - **集計と検索**　[ブラウザ内の処理](../viewer/src/roads.ts)でGeoParquetの元の位置から範囲内の件数を集計する。施設名、読み、路線名、都道府県名、市区町村名から全国検索できる。読みは下表の対象5種に限る。地名候補は表記の条件に合い、位置のある施設が10件以上の地域から作る。検索語は外部に送信しない。背景地図の配信先には表示範囲に応じたタイル番号が送られる。
 
