@@ -2,20 +2,38 @@
 // fixtures and rejects local Python API calls. A live check is opt-in.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { readFile, mkdir } from 'node:fs/promises'
+import { readFile, readdir, mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
-import { gunzipSync } from 'node:zlib'
+import { fixture } from './fixture.mjs'
+import { join } from 'node:path'
 
 const prefix = '/mlit-road-structures-converter/'
 const live = process.env.RSDB_LIVE === '1'
 const deployed = process.env.RSDB_PAGES_URL
 if (deployed) assert.equal(deployed, 'https://shiwaku.github.io' + prefix)
-const file = JSON.parse(gunzipSync(await readFile(new URL('../src/overview.json.gz', import.meta.url))))
-const total = file.located.toLocaleString('ja-JP')
-const bridgeIII = file.cells.reduce((n, row) => {
-  for (let j = 2; j < row.length; j += 2) if (row[j] === 3) n += row[j + 1]
-  return n
-}, 0)
+if (!deployed) {
+  const assets = new URL('../site/assets/', import.meta.url)
+  for (const name of await readdir(assets)) {
+    if (!name.endsWith('.js')) continue
+    const js = await readFile(new URL(name, assets), 'utf8')
+    assert.ok(!/arcgis|\/api\//i.test(js), 'Unexpected data source in ' + name)
+  }
+}
+const cached = process.env.RSDB_CATALOG_DIR
+const full = !!cached || live
+const catalog = 'https://catalog.shi-works.com/jp-mlit/road-structures/'
+const stem = 'jp-mlit-road-structures'
+const sample = live
+  ? undefined
+  : cached
+    ? {
+        doc: JSON.parse(await readFile(join(cached, 'collection.json'), 'utf8')),
+        parquet: await readFile(join(cached, stem + '.parquet')),
+        pmtiles: await readFile(join(cached, stem + '.pmtiles')),
+      }
+    : fixture()
+const total = full ? '821,781' : '53'
+const bridgeIII = full ? '53,619' : '1'
 const server = createServer(async (req, res) => {
   const { pathname } = new URL(req.url, 'http://localhost/')
   const part = pathname.startsWith(prefix) ? pathname.slice(prefix.length) || 'index.html' : ''
@@ -24,7 +42,6 @@ const server = createServer(async (req, res) => {
     svg: 'image/svg+xml',
     js: 'text/javascript',
     css: 'text/css',
-    gz: 'application/gzip',
   }
   const type = mime[part.split('.').at(-1)]
   if (!type || !/^(?:assets\/)?[\w.-]+$/.test(part)) {
@@ -50,32 +67,13 @@ const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader', '--disable-background-networking'],
 })
 const errors = []
-const layers = new Set()
-let badLayer = false
-let remoteQueries = 0
+const catalogRequests = new Set()
+let failRange = false
 let basemap = 0
-function fixture(params, kind) {
-  const search = params.get('where').includes('LIKE')
-  const count = search ? 1 : kind === 'bridge' ? 31 : 2
-  const offset = Number(params.get('resultOffset'))
-  const size = Number(params.get('resultRecordCount'))
-  const features = []
-  for (let i = offset; i < Math.min(count, offset + size); i++) {
-    features.push({
-      geometry: { x: 139.791 + i * 0.00035, y: 35.6675 + (kind === 'bridge' ? 0 : 0.005) },
-      attributes: {
-        RSDB_syogen_shisetsu_meisyou: '試験施設' + i,
-        RSDB_syogen_rosen_meisyou: '架空の道路',
-        RSDB_syogen_kanrisya_meisyou: '試験管理者',
-        RSDB_syogen_gyousei_kuiki_todoufuken_mei: '架空県',
-        RSDB_syogen_gyousei_kuiki_shikuchouson_mei: '例示市',
-        RSDB_tenken_kiroku_hantei_kubun: String(i % 5),
-        RSDB_tenken_nendo: 2025,
-        RSDB_syogen_kasetsu_nendo: 1977,
-      },
-    })
-  }
-  return { features, spatialReference: { wkid: 4326 }, exceededTransferLimit: offset + size < count }
+const cors = {
+  'access-control-allow-origin': '*',
+  'access-control-expose-headers': 'ETag, Content-Range, Accept-Ranges, Content-Length',
+  'accept-ranges': 'bytes',
 }
 async function visit(mobile = false) {
   const page = await browser.newPage({
@@ -85,22 +83,25 @@ async function visit(mobile = false) {
     isMobile: mobile,
     locale: 'ja-JP',
   })
-  page.setDefaultTimeout(live ? 110000 : 24000)
-  page.on('pageerror', (e) => errors.push(e.message))
+  page.setDefaultTimeout(full ? 90000 : 24000)
+  if (process.env.RSDB_DEBUG)
+    page.on('console', (entry) => console.log(entry.type(), entry.text().slice(0, 120)))
+  page.on('pageerror', (e) => {
+    errors.push(e.message)
+    console.error(e.message)
+  })
   page.on('response', async (r) => {
     const u = new URL(r.url())
     if (u.origin === origin && !r.ok()) errors.push(u.pathname + ' ' + r.status())
     if (u.hostname === 'tiles.shi-works.com' && r.ok()) basemap++
-    if (live && u.hostname === 'services8.arcgis.com') {
-      const data = await r.json().catch(() => null)
-      if (data?.error) console.error('ArcGIS response', u.pathname, data.error.code, data.error.message)
-    }
+    if (r.url().startsWith(catalog) && !r.url().endsWith('.json') && r.status() !== 206 && !failRange)
+      errors.push('Expected Range response ' + u.pathname + ' ' + r.status())
   })
   page.on('requestfailed', (r) => {
     if (live && r.failure().errorText !== 'net::ERR_ABORTED')
       console.warn('Request failed', new URL(r.url()).hostname, r.failure().errorText)
   })
-  await page.route('**/*', (route) => {
+  await page.context().route('**/*', (route) => {
     const req = route.request(),
       u = new URL(req.url())
     if (!u.protocol.startsWith('http')) return route.continue()
@@ -111,28 +112,55 @@ async function visit(mobile = false) {
       }
       return route.continue()
     }
-    if (u.hostname === 'services8.arcgis.com') {
-      const params = req.method() === 'POST' ? new URLSearchParams(req.postData()) : u.searchParams
-      const kind = u.pathname.split('/').at(-4).slice(5)
-      layers.add(kind)
+    if (req.url().startsWith(catalog)) {
+      const name = req.url().slice(catalog.length)
+      const kind = name.split('.').at(-1)
       if (
-        !/^RSDB_/.test(params.get('outFields')) ||
-        /\*|_id\b|_code|DPF_|ObjectId/i.test(params.get('outFields'))
-      )
-        errors.push('Unapproved output columns')
-      if (params.get('where')?.includes('LIKE')) remoteQueries++
+        req.method() !== 'GET' ||
+        req.postData() ||
+        !['collection.json', stem + '.parquet', stem + '.pmtiles'].includes(name)
+      ) {
+        errors.push('Unexpected catalog request ' + name)
+        return route.abort()
+      }
+      catalogRequests.add(kind)
+      if (kind === 'json')
+        return live ? route.continue() : route.fulfill({ headers: cors, json: sample.doc })
+      const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers().range || '')
+      if (!range) {
+        errors.push('Unbounded download ' + name)
+        return route.abort()
+      }
       if (live) return route.continue()
-      if (badLayer && kind === 'tunnel') return route.fulfill({ json: { error: { code: 503 } } })
-      return route.fulfill({ json: fixture(params, kind) })
+      if (failRange && kind === 'parquet' && +range[1] !== 0) return route.abort('failed')
+      const data = sample[kind]
+      const start = +range[1]
+      const end = Math.min(data.length - 1, +range[2])
+      assert.ok(start <= end)
+      return route.fulfill({
+        status: 206,
+        headers: {
+          ...cors,
+          'content-range': 'bytes ' + start + '-' + end + '/' + data.length,
+          etag: '"fixture-' + kind + '"',
+        },
+        contentType: kind === 'pmtiles' ? 'application/vnd.pmtiles' : 'application/vnd.apache.parquet',
+        body: data.subarray(start, end + 1),
+      })
     }
-    if (u.hostname === 'tiles.shi-works.com') {
+    if (u.hostname === 'tiles.shi-works.com' && !u.search && !req.postData()) {
       if (live) return route.continue()
       return route.fulfill({ contentType: 'application/x-protobuf', body: Buffer.alloc(0) })
     }
     errors.push('Unexpected host ' + u.hostname)
     return route.abort()
   })
-  await page.goto(base + (mobile ? '#map=4.1/36/137' : ''), { waitUntil: 'domcontentloaded' })
+  const hash = mobile
+    ? '#map=4.1/36/137'
+    : full
+      ? '#map=13.76/35.66933/139.79126'
+      : '#map=13.76/35.6675/139.791'
+  await page.goto(base + hash, { waitUntil: 'domcontentloaded' })
   await page.waitForFunction(
     () => !!document.querySelector('#map canvas') || !document.querySelector('#failure').hidden,
   )
@@ -142,10 +170,9 @@ async function visit(mobile = false) {
 async function settled(page) {
   await page.waitForFunction(
     () =>
-      document.querySelector('#scope-label').textContent === '取得できた施設' ||
-      (document.querySelector('#live-status').hidden &&
-        /\d/.test(document.querySelector('#number').textContent) &&
-        document.querySelector('#scope-label').textContent === '表示範囲の施設'),
+      document.querySelector('#live-status').hidden &&
+      /\d/.test(document.querySelector('#number').textContent) &&
+      document.querySelector('#scope-label').textContent === '表示範囲の施設',
   )
   assert.equal(
     await page.locator('#live-status').isVisible(),
@@ -165,20 +192,32 @@ try {
   const page = await visit()
   await settled(page)
   const count = await page.locator('#number').textContent()
+  console.log('Loaded', count, page.url(), [...catalogRequests], errors)
   assert.ok(Number(count.replaceAll(',', '')) > 24)
-  assert.equal(layers.size, 7)
-  if (!live) assert.equal(count, '43')
+  if (!full) assert.equal(count, '43')
+  await page.waitForLoadState('networkidle')
   await shot(page, 'desktop')
-  console.log('Detail layers', layers.size, 'viewport', count, 'basemap tiles', basemap)
+  console.log('R2 inputs', [...catalogRequests], 'viewport', count, 'basemap tiles', basemap)
+  assert.deepEqual([...catalogRequests].sort(), ['json', 'parquet', 'pmtiles'])
   if (live) assert.ok(basemap > 0)
-  if (!live) {
-    const canvas = await page.locator('#map canvas').boundingBox()
-    await page.waitForLoadState('networkidle')
-    await page.mouse.click(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2)
-    await page.locator('#details .assessment').waitFor()
-    assert.match(await page.locator('#details h3').textContent(), /試験施設/)
-    await page.click('#back-detail')
-  }
+  await page.click('#info')
+  const about = await page.locator('#about').innerText()
+  assert.match(about, /Cloudflare R2/)
+  assert.match(about, /外部には送信されません/)
+  assert.doesNotMatch(about, /ArcGIS/i)
+  assert.equal(await page.locator('#catalog-ref').getAttribute('href'), catalog + 'collection.json')
+  await page.click('#close-about')
+  const canvas = await page.locator('#map canvas').boundingBox()
+  await page.mouse.click(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2)
+  await page.locator('#details .assessment').waitFor()
+  const selected = await page.locator('#details h3').textContent()
+  assert.ok(selected)
+  if (!full) assert.equal(selected, '試験施設0')
+  await page.waitForFunction(
+    (value) => document.querySelector('#details dd:last-child').textContent === value,
+    full ? '35.66933, 139.79126' : '35.66750, 139.79100',
+  )
+  await page.click('#back-detail')
   await page.click('#show-list')
   await page.locator('#item-list .choice').first().click()
   await page.locator('#details .assessment').waitFor()
@@ -194,7 +233,7 @@ try {
   await page.click('#grades .filter-row:nth-child(3)')
   await page.click('[data-group=kinds]')
   await page.click('#kinds .filter-row:first-child')
-  assert.equal(await page.locator('#number').textContent(), bridgeIII.toLocaleString('ja-JP'))
+  await page.waitForFunction((n) => document.querySelector('#number').textContent === n, bridgeIII)
   await page.click('#reset')
   await page.click('#show-list')
   await page.locator('#item-list .choice').first().waitFor()
@@ -205,8 +244,9 @@ try {
   await page.click('#back-filter')
   await page.fill('#search', '東京都 中央区')
   await page.locator('#hits .choice').filter({ hasText: '位置のある施設' }).first().waitFor()
-  await page.fill('#search', live ? '日本橋' : '試験施設')
-  assert.equal(remoteQueries, 0)
+  await page.fill('#search', '検索送信禁止テスト')
+  await page.keyboard.press('Enter')
+  await page.fill('#search', full ? '日本橋' : '試験施設')
   if (live) console.log('Area suggestions ready')
   await page.keyboard.press('Enter')
   await page.locator('#hits .grade-badge').first().waitFor()
@@ -215,7 +255,10 @@ try {
     .locator('#hits .search-heading')
     .filter({ hasText: '全国の施設を検索中' })
     .waitFor({ state: 'hidden' })
-  assert.equal(remoteQueries, 7)
+  const results = await page.locator('#hits').innerText()
+  assert.match(results, full ? /日本橋/ : /試験施設/)
+  assert.ok(results.includes(full ? '71 件' : '53 件'))
+  assert.equal(await page.locator('#hits .grade-badge').count(), 18)
   await page
     .locator('#hits .choice')
     .filter({ has: page.locator('.grade-badge') })
@@ -227,17 +270,7 @@ try {
   await page.click('#night')
   await page.locator('html.dark').waitFor()
   await page.click('#layers')
-  if (!live) {
-    badLayer = true
-    await page.evaluate(() => {
-      location.hash = 'map=13/35.6675/139.77'
-    })
-    await page.locator('#reload-area').waitFor()
-    badLayer = false
-    await page.click('#reload-area')
-    await settled(page)
-  }
-  console.log('Mesh', total, 'bridges III', bridgeIII, 'list, search, filters and details OK')
+  console.log('R2', total, 'bridges III', bridgeIII, 'list, search, filters and details OK')
   await page.close()
   const mobile = await visit(true)
   await mobile.tap('#all')
@@ -245,12 +278,26 @@ try {
   await mobile.tap('#mobile-filter')
   await mobile.tap('[data-group=grades]')
   await mobile.tap('#show-map')
-  assert.equal(await mobile.locator('#mobile-number').textContent(), '0')
+  await mobile.waitForFunction(() => document.querySelector('#mobile-number').textContent === '0')
   await mobile.tap('#clear-empty')
-  assert.equal(await mobile.locator('#mobile-number').textContent(), total)
+  await mobile.waitForFunction((n) => document.querySelector('#mobile-number').textContent === n, total)
   await shot(mobile, 'mobile')
+  await mobile.close()
+  if (!full) {
+    failRange = true
+    const retry = await visit()
+    await retry.locator('#reload-area').waitFor()
+    assert.equal(await retry.locator('#number').textContent(), '—')
+    assert.deepEqual(await retry.locator('.field-count').allTextContents(), Array(12).fill('—'))
+    failRange = false
+    await retry.click('#reload-area')
+    await settled(retry)
+    assert.equal(await retry.locator('#number').textContent(), '43')
+    await retry.close()
+    console.log('Failed R2 range recovers on retry')
+  }
   assert.deepEqual(errors, [])
-  console.log('Project subpath, touch and no local API requests OK')
+  console.log('Project subpath, touch, no external search and no ArcGIS or local API requests OK')
 } finally {
   await browser.close()
   server.close()

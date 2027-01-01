@@ -91,9 +91,10 @@ export function afterDark(value: unknown): unknown {
 }
 
 export function baseStyle(local: boolean): StyleSpecification {
-  const osm = local
-    ? { url: 'pmtiles://' + new URL('/api/base.pmtiles', location.href).href }
-    : { tiles: ['https://tiles.shi-works.com/osm/openmaptiles-japan/{z}/{x}/{y}.pbf'], maxzoom: 14 }
+  const osm =
+    import.meta.env.MODE !== 'pages' && local
+      ? { url: 'pmtiles://' + new URL('/api/base.pmtiles', location.href).href }
+      : { tiles: ['https://tiles.shi-works.com/osm/openmaptiles-japan/{z}/{x}/{y}.pbf'], maxzoom: 14 }
   const text = { 'text-field': jaName, 'text-font': label }
   const ink = { 'text-color': '#525f6e', 'text-halo-color': '#ffffff', 'text-halo-width': 1.7 }
   return {

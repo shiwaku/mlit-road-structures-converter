@@ -3,7 +3,8 @@ export type Bounds = [number, number, number, number]
 export type Catalog = {
   ready: boolean
   localMap: boolean
-  live?: boolean
+  tiles: string
+  collection?: string
   generated: string
   records: number
   located: number

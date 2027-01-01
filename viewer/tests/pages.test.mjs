@@ -1,157 +1,126 @@
-import { strict as assert } from 'node:assert'
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
-import test from 'node:test'
-import { all, ids } from '../src/data.ts'
-import {
-  ArcGIS,
-  feature,
-  fields,
-  gradeClause,
-  nationwide,
-  parameters,
-  terms,
-  textClause,
-} from '../src/arcgis.ts'
-import { enclose, liveIndex, unpack } from '../src/overview.ts'
-import { PAGE_SIZE } from '../src/spatial.ts'
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { all } from '../src/data.ts'
+import { catalogFiles, collectionURL, Ranges, Source } from '../src/catalog.ts'
+import { normalize, Roads, words } from '../src/roads.ts'
+import { fixture } from './fixture.mjs'
 
-const counts = JSON.parse(gunzipSync(readFileSync(new URL('../src/overview.json.gz', import.meta.url))))
+const { doc, parquet } = fixture()
+const national = [120, 20, 150, 47]
+const tokyo = [139, 35, 140, 36]
+const signal = new AbortController().signal
 
-test('only a dated, counted mesh and administrative search suggestions are included', () => {
-  assert.deepEqual(Object.keys(counts).sort(), [
-    'cells',
-    'generated',
-    'located',
-    'places',
-    'records',
-    'scale',
-    'version',
-  ])
-  assert.equal(counts.scale, 50)
-  assert.ok(Number.isFinite(Date.parse(counts.generated)))
-  assert.ok(counts.records >= counts.located)
-  let previous = -1
-  for (const cell of counts.cells) {
-    const [x, y] = cell
-    assert.ok(cell.every(Number.isSafeInteger) && cell.length >= 4 && cell.length % 2 === 0)
-    assert.ok(x >= 118 * 50 && x <= 156 * 50 && y >= 18 * 50 && y <= 47 * 50)
-    const key = x * 4096 + y
-    assert.ok(key > previous)
-    previous = key
-    let code = -1
-    for (let j = 2; j < cell.length; j += 2) {
-      assert.ok(cell[j] > code && cell[j] < 35 && cell[j + 1] > 0)
-      code = cell[j]
-    }
-  }
-  for (const [name, count, ...xy] of counts.places) {
-    assert.match(name, /^[一-鿿]{2,3}[都道府県](?:[一-鿿々ヶケぁ-んァ-ヶ]{1,14}[市区町村])?$/u)
-    assert.ok(Number.isInteger(count) && count >= 10)
-    assert.ok(xy.length === 4 && xy.every(Number.isInteger))
-    assert.ok(xy[0] < xy[2] && xy[1] < xy[3])
-  }
-})
-test('mesh weights preserve every category and grade, including at full extent', () => {
-  const { config, grid, places } = unpack(counts)
-  assert.ok(enclose(nationwide, config.bounds))
-  assert.ok(places.some((p) => p.label === '東京都中央区'))
-  const result = grid.query({ bounds: config.bounds, filters: all, zoom: 4 })
-  assert.equal(result.count, counts.located)
-  assert.equal(
-    result.groups.reduce((n, g) => n + g.n, 0),
-    counts.located,
-  )
-  const matrix = new Array(35).fill(0)
-  for (const row of counts.cells) for (let j = 2; j < row.length; j += 2) matrix[row[j]] += row[j + 1]
-  for (let i = 0; i < 35; i++) {
-    const filters = { grades: 1 << (i % 5), kinds: 1 << Math.floor(i / 5) }
-    const s = grid.query({ bounds: config.bounds, filters, zoom: 4, page: 0 })
-    assert.equal(s.count, matrix[i])
-    assert.equal(s.rows.length, 0)
-    assert.equal(
-      s.groups.reduce((n, g) => n + g.n, 0),
-      s.count,
-    )
-  }
-})
-
-test('public queries use an explicit set of attributes, including the correct construction year', () => {
-  for (let k = 0; k < ids.length; k++) {
-    const p = parameters(k, nationwide, '1=1', 0, 1000)
-    assert.equal(p.get('outFields'), fields(k).join(','))
-    assert.doesNotMatch(p.get('outFields'), /DPF_|_id\b|_code|ObjectId|\*/i)
-    assert.equal(
-      fields(k).some((f) => f.includes('furigana')),
-      k < 5,
-    )
-    assert.equal(p.get('outSR'), '4326')
-  }
-  assert.ok(fields(5).includes('RSDB_syogen_setti_nendo'))
-  assert.throws(() => fields(7))
-  assert.match(gradeClause(1), /IS NULL/)
-  assert.doesNotMatch(gradeClause(8), /NULL/)
-  assert.equal(gradeClause(0), '1=0')
-})
-test('search terms are literal, bounded and kana / full-width variants are supported', () => {
-  assert.deepEqual(terms('　東京  Ａ１ '), ['東京', 'A1'])
-  assert.match(textClause('にほんばし', 0), /ニホンバシ/)
-  assert.match(textClause('国道1号', 0), /国道１号/)
-  assert.doesNotMatch(textClause('東京', 6), /furigana/)
-  assert.match(textClause('東京都 中央区', 0), / AND /)
-  for (const v of ['abc%', 'x_y', "a'bc", '＇', 'a b c d e f g', 'x'.repeat(81), ''])
-    assert.throws(() => terms(v))
-})
-
-test('live markers preserve coordinates, do not carry source identifiers or unknown ratings', () => {
-  const p = {
-    geometry: { x: 139.81, y: 35.63 },
-    attributes: {
-      ObjectId: 987,
-      DPF_id: 'private',
-      RSDB_shisetsu_id: 'secret',
-      RSDB_tenken_kiroku_hantei_kubun: '8',
-      RSDB_syogen_setti_nendo: 2022,
-    },
-  }
-  const item = feature(p, 5, 41)
-  assert.equal(item.uid, 41)
-  assert.equal(item.rating, null)
-  assert.equal(item.built_year, 2022)
-  assert.doesNotMatch(JSON.stringify(item), /private|secret|987/)
-  assert.equal(feature({ ...p, geometry: { x: 0, y: 0 } }, 0, 1), undefined)
-  assert.equal(feature({ ...p, geometry: null }, 0, 1), undefined)
-  const s = liveIndex([item, item]).query({
-    bounds: nationwide,
-    filters: { grades: 1, kinds: 1 << 5 },
-    zoom: 14,
-    page: 0,
+function response(bytes, start, end, tag = '"fixture"') {
+  return new Response(bytes.subarray(start, end + 1), {
+    status: 206,
+    headers: { 'content-range': 'bytes ' + start + '-' + end + '/' + bytes.length, etag: tag },
   })
-  assert.deepEqual(s.rows, [0, 1])
-})
-test('public pagination works across layers, with no duplicates or unbounded download', async () => {
-  const api = new ArcGIS()
-  api.query = async (k, b, w, offset, size) => {
-    assert.ok(size <= PAGE_SIZE + 1)
-    const length = k === 1 ? 9 : 23
-    const items = Array.from({ length: Math.min(length - offset, size) }, (_, i) => ({
-      uid: k * 100 + offset + i,
-    }))
-    return { items, more: offset + items.length < length, next: offset + items.length }
+}
+
+test('STAC assets are restricted to the two road files on the public catalog', () => {
+  const files = catalogFiles(doc)
+  assert.equal(files.parquet.url, new URL('jp-mlit-road-structures.parquet', collectionURL).href)
+  assert.equal(files.tiles.url, new URL('jp-mlit-road-structures.pmtiles', collectionURL).href)
+  assert.throws(() => catalogFiles({ ...doc, id: 'other' }))
+  for (const href of ['https://example.org/data.parquet', 'http://127.0.0.1/a', '../other.parquet']) {
+    const wrong = structuredClone(doc)
+    Object.values(wrong.assets)[0].href = href
+    assert.throws(() => catalogFiles(wrong))
   }
-  let cursor
-  const seen = []
-  do {
-    const p = await api.list(
-      nationwide,
-      { grades: all.grades, kinds: 7 },
-      new AbortController().signal,
-      cursor,
-    )
-    seen.push(...p.items.map((i) => i.uid))
-    cursor = p.next
-  } while (cursor)
-  assert.equal(seen.length, 55)
-  assert.equal(new Set(seen).size, 55)
-  assert.equal(seen.at(-1), 222)
+})
+
+test('coalesces identical ranges, retries failures and rejects mixed revisions', async (t) => {
+  const data = new Ranges(catalogFiles(doc).parquet)
+  let count = 0
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    count++
+    if (count === 1) return new Response(parquet)
+    if (count === 2) return response(parquet, 20, 22)
+    if (count === 3) return response(parquet, 20, 23)
+    return response(parquet, 24, 27, '"changed"')
+  })
+  await assert.rejects(data.slice(20, 24))
+  await assert.rejects(data.slice(20, 24))
+  const [a, b] = await Promise.all([data.slice(20, 24), data.slice(20, 24)])
+  assert.equal(a, b)
+  assert.equal(count, 3)
+  await assert.rejects(data.slice(24, 28))
+  assert.throws(() => data.slice(-1))
+})
+
+test('query, list, tiles and private search use the same seven types and 1-based IDs', async (t) => {
+  const files = catalogFiles(doc)
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(options.credentials, 'omit')
+    if (url === collectionURL) return Response.json(doc)
+    assert.equal(url, files.parquet.url)
+    const [, lo, hi] = /^bytes=(\d+)-(\d+)$/.exec(options.headers.Range)
+    requests.push(options.headers.Range)
+    return response(parquet, Number(lo), Number(hi))
+  })
+  const source = await Source.open()
+  assert.equal(source.config.located, 53)
+  assert.equal(source.config.records, 55)
+  const data = new Roads(source)
+  const query = { bounds: tokyo, filters: all, zoom: 13, page: 0 }
+  const local = await data.query(query, signal)
+  assert.equal(local.count, 43)
+  const nRequests = requests.length
+  const next = await data.query({ ...query, page: 1 }, signal)
+  assert.equal(nRequests, requests.length)
+  assert.equal(local.rows.length, 24)
+  assert.equal(next.rows.length, 19)
+  const global = { ...query, bounds: national, zoom: 4 }
+  const wide = await data.query(global, signal)
+  assert.ok(requests.length > nRequests)
+  assert.equal(wide.count, 53)
+  assert.equal(
+    wide.groups.reduce((sum, g) => g.n + sum, 0),
+    53,
+  )
+  assert.equal((await data.query({ ...global, filters: { kinds: 1, grades: 8 } }, signal)).count, 1)
+  const allRows = []
+  for (let page = 0; page < 3; page++) {
+    const summary = await data.query({ ...global, page }, signal)
+    allRows.push(...(await data.list(summary.rows, signal)))
+  }
+  assert.equal(new Set(allRows.map((item) => item.uid)).size, 53)
+  assert.equal(allRows.at(-1).uid, 54)
+  assert.equal(allRows[43].uid, 45)
+  assert.equal(allRows[0].rating, null)
+  assert.equal(allRows[0].built_year, 1977)
+  const item = allRows[0]
+  const exact = await data.original({ ...item, lon: item.lon + 0.00001, tiled: true })
+  assert.equal(exact.lon, item.lon)
+  assert.equal(exact.tiled, false)
+  await assert.rejects(data.original({ ...item, uid: 44 }))
+  await assert.rejects(data.original({ ...item, uid: 0 }))
+  await assert.rejects(data.original({ ...item, lon: 138 }))
+  const places = await data.regions(signal)
+  assert.equal(places.find((p) => p.label === '東京都中央区').n, 43)
+  const hits = await data.search('試験施設1', signal, () => {})
+  assert.equal(hits.items[0].uid, 2)
+  assert.equal(hits.count, 11)
+  const kana = await data.search('しけんしせつ４４', signal, () => {})
+  assert.equal(kana.items[0].uid, 45)
+  const text = await data.search('東京都 中央区 テスト道路1号', signal, () => {})
+  assert.equal(text.count, 43)
+  assert.equal(text.items.length, 18)
+  assert.deepEqual(await data.search('試験施設1', signal, () => {}), hits)
+  assert.equal((await data.search('施設0シケン', signal, () => {})).count, 0)
+  assert.equal((await data.search('中央区試験施設', signal, () => {})).count, 0)
+  assert.equal((await data.search('試験施設43', signal, () => {})).count, 0)
+  assert.equal(new Set(requests).size, requests.length)
+  const canceller = new AbortController()
+  await assert.rejects(
+    data.search('東京', canceller.signal, () => canceller.abort()),
+    { name: 'AbortError' },
+  )
+})
+
+test('Japanese spelling and search limits', () => {
+  assert.equal(normalize('ｶﾅかなＡ１'), 'カナカナa1')
+  assert.deepEqual(words('　東京都  日本橋 '), ['東京都', '日本橋'])
+  for (const value of ['', ' ', 'a b c d e f g', 'あ'.repeat(81)]) assert.throws(() => words(value))
 })

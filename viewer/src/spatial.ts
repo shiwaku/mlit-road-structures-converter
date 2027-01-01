@@ -60,10 +60,7 @@ export class PointIndex {
   readonly x: Int32Array
   readonly y: Int32Array
   readonly codes: Uint8Array
-  readonly weights?: Uint32Array
-  constructor(buffer: ArrayBuffer, size: number, weights?: Uint32Array) {
-    if (weights && weights.length !== size) throw new Error('集計サイズが異なります。')
-    this.weights = weights
+  constructor(buffer: ArrayBuffer, size: number) {
     if (buffer.byteLength !== size * 9) throw new Error('位置情報の形式を確認してください。')
     this.x = new Int32Array(buffer, 0, size)
     this.y = new Int32Array(buffer, size * 4, size)
@@ -89,28 +86,28 @@ export class PointIndex {
     const { x, y, codes } = this
     for (let i = 0; i < codes.length; i++) {
       if (x[i] < west || x[i] > east || y[i] < south || y[i] > north) continue
-      const weight = this.weights?.[i] ?? 1
-      out.total += weight
+      // Unloaded groups and rows without a usable point have no facility code.
+      if (codes[i] === 255) continue
+      out.total++
       const kind = Math.floor(codes[i] / grades.length)
       const grade = codes[i] % grades.length
       const byKind = active(filters.kinds, kind)
       const byGrade = active(filters.grades, grade)
-      if (byKind) out.grades[grade] += weight
-      if (byGrade) out.kinds[kind] += weight
+      if (byKind) out.grades[grade]++
+      if (byGrade) out.kinds[kind]++
       if (!byKind || !byGrade) continue
-      if (!this.weights && page !== undefined && out.count >= start && out.rows.length < PAGE_SIZE)
-        out.rows.push(i)
-      out.count += weight
+      if (page !== undefined && out.count >= start && out.rows.length < PAGE_SIZE) out.rows.push(i)
+      out.count++
       if (zoom >= DETAIL_ZOOM) continue
       const lng = x[i] / 1e7
       const row = mercatorY(y[i] / 1e7)
       const key = Math.floor(((lng + 180) / 360) * grid) + Math.floor(row * grid) * grid
       const previous = buckets.get(key)
       if (previous) {
-        previous.n += weight
-        previous.x += lng * weight
-        previous.y += row * weight
-      } else buckets.set(key, { n: weight, x: lng * weight, y: row * weight })
+        previous.n++
+        previous.x += lng
+        previous.y += row
+      } else buckets.set(key, { n: 1, x: lng, y: row })
     }
     out.groups = bubbles(buckets.values(), zoom)
     return out

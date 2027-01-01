@@ -7,6 +7,7 @@ export function setupSearch(
   choose: (item: Facility) => void,
   online?: PublicMap,
 ) {
+  const published = import.meta.env.MODE === 'pages'
   const field = el<HTMLInputElement>('search')
   const pane = el('suggestions')
   const list = el('hits')
@@ -54,8 +55,8 @@ export function setupSearch(
         choice(
           'search',
           '「' + prompt + '」を全国から検索',
-          '検索語を国交省のArcGISに送信します',
-          () => void remote(prompt),
+          'このブラウザ内で施設名・路線名・よみがなを検索',
+          () => void searchCatalog(prompt),
         ),
       )
     }
@@ -93,51 +94,38 @@ export function setupSearch(
         ),
       )
   }
-  async function remote(value: string) {
+  async function searchCatalog(value: string) {
     if (!online) return
+    window.clearTimeout(timer)
     clear()
     pending?.abort()
-    const controller = (pending = new AbortController())
+    const { signal } = (pending = new AbortController())
+    if (value.length > 80 || value.normalize('NFKC').trim().split(/\s+/).length > 6) {
+      list.append(element('p', 'message', '検索語は80文字・6語以内で入力してください。'))
+      return
+    }
     const progress = element('p', 'search-heading', '全国の施設を検索中…')
     list.append(progress)
-    const regions = online.regions(value)
     try {
-      const { items, failed } = await online.search(value, controller.signal, (hits, completed) => {
-        if (controller.signal.aborted) return
-        // Keep early candidates selectable while the other layers load.
-        if (!options.length && hits.length) {
-          showResults({ regions, count: hits.length, items: hits })
-          list.prepend(progress)
-        }
-        progress.textContent = '全国の施設を検索中　' + completed + ' / 7 種'
+      const { items, count } = await online.search(value, signal, (done, total) => {
+        progress.textContent = '全国の施設を検索中　' + Math.round((100 * done) / total) + '%'
       })
-      if (controller.signal.aborted) return
-      const selected = options[current]?.textContent
-      const top = list.scrollTop
-      showResults({ regions, count: items.length, items })
-      if (selected) {
-        current = options.findIndex((v) => v.textContent === selected)
-        if (current !== -1) {
-          options[current].setAttribute('aria-selected', 'true')
-          field.setAttribute('aria-activedescendant', options[current].id)
-          list.scrollTop = top
-        }
-      }
-      if (failed) {
-        if (!options.length) list.replaceChildren()
-        const retry = choice(
-          'search',
-          failed + ' 種の検索に失敗しました',
-          'もう一度検索',
-          () => void remote(value),
-        )
-        option(retry)
-      }
+      const regions = await online.regions(value, signal)
+      if (!signal.aborted) showResults({ regions, count, items })
     } catch {
-      if (!controller.signal.aborted)
-        list.replaceChildren(
-          element('p', 'message', '日本語・英数字を中心に6語以内で入力してください。'),
-        )
+      if (signal.aborted) return
+      clear()
+      option(choice('search', '施設を検索できませんでした', '再試行', () => void searchCatalog(value)))
+    }
+  }
+  async function suggest(value: string) {
+    if (!online) return
+    const { signal } = (pending = new AbortController())
+    try {
+      const regions = await online.regions(value, signal)
+      if (!signal.aborted && regions.length) showResults({ regions, items: [], count: 0 }, value)
+    } catch {
+      // The explicit nationwide search button stays available for a retry.
     }
   }
   async function query(value: string) {
@@ -190,8 +178,9 @@ export function setupSearch(
       list.append(examples)
       return
     }
-    if (online) {
-      showResults({ regions: online.regions(value), items: [], count: 0 }, value)
+    if (published) {
+      showResults({ regions: [], items: [], count: 0 }, value)
+      timer = window.setTimeout(() => void suggest(value), 180)
       return
     }
     list.append(element('p', 'message', '全国の施設を検索中…'))
